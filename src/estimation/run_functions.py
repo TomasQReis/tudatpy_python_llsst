@@ -20,11 +20,19 @@ from tudatpy.interface import spice
 from tudatpy.dynamics.propagation_setup import dependent_variable
 
 ### Local imports
+from src.bodies.bodies import spacecraft, groundStation
+
 from src.estimation.estimator_class import estimatorClass
+
 from src.observations.observation_class import observationsClass
+from src.observations.n_way_doppler import oneWayDopplerObservationsClass
+
 from src.environment.harmonics_class import shModelClass, shPyshClass
 from src.environment.environment import convert_to_date
+from src.environment.moon_environment import moonEnvironment
+
 from src.estimation.analysis import *
+from src.estimation.input import yamlInput, CENTBODIES, OBSTYPES, INPUTFILENAME
 
 
 
@@ -32,24 +40,25 @@ class runSet ():
 
     def __init__(    
         self,
-        # Set parameters list of dictionaries. 
-        setParamsList: list[dict],
-        # Overall results path. 
-        resultsPath: str            = 'results/',
+
+        # results path
+        resultsPath: str,
+        # Input file path. 
+        inputPath: str,
+
         # Arguments for forcing number of... 
         forceSetNum: bool           = False,       # Starting set.
         setNumForced: int           = 0,
         forceRunNum: bool           = False,       # Starting run. 
         runNumForced: int           = 0
+
     ) -> None:
 
         # Paths
         self.resultsPath        = resultsPath 
-        self.setPath            = ''
-        self.runPath            = ''
+        self.inputPath          = inputPath     # TODO: Check if necessary in the end. 
 
-        # List of parameter dictionaries. 
-        self.setParamsList      = setParamsList
+        self.runPath            = ''
         
         # Run outcome. 0: Failure, 1: Success, 2: Warnings. 
         self.runOutcome: list[ int ] = []
@@ -69,12 +78,21 @@ class runSet ():
 
         # Set number to forced. Otherwise reads highest.
         if forceSetNum: self.setNum = setNumForced
-        else: self.setNum = self.get_highest_folder( 
-            path= self.dayDir, prefix= SETPREFIX )
+        else: 
+            self.setNum = self.get_highest_folder( 
+                path= self.dayDir, prefix= SETPREFIX )
+            
+        # Make set folder.
+        self.setPath = self.make_folder( path= self.dayDir, prefix= SETPREFIX, 
+                                                number= self.setNum + 1  )
 
         # Run number to forced. 
         if forceRunNum: self.runNum = runNumForced
         else: self.runNum = 0
+
+        # Read input file and save to set folder. 
+        self.inputData = yamlInput.from_file( inputPath= inputPath )
+        self.inputData.save_input( filePath= self.setPath + INPUTFILENAME )
 
     def make_day_folder( self ):
         '''Creates a folder for the current date if one does not exist.'''
@@ -99,23 +117,134 @@ class runSet ():
 
         return outPath
 
-    def make_environments( 
-        self,
-        centralBody: str,
-        level
-    ): pass #(...)
+    def make_spacecraft( self ):
 
-    def make_observables( self ): pass #(...)
+        # Empty list of spacecraft objects. 
+        self.scList = []
 
-    def make_estimator( self ): pass #(...)
+        # Get spacecraft info.
+        scProperties = self.inputData.get_spacecraft()
 
-    def set_estimator( 
-        self, 
-        estimator: estimatorClass,
-        observationsList: list[ observationsClass ] ): 
+        # Iterate through list and create spacecraft. 
+        for sc in scProperties:
+            self.scList.append( 
+                spacecraft(
+                    name= sc[ 'name' ],
+                    mass= sc[ 'mass' ],
+                    keplerianElems= sc[ 'init_kep_state' ]
+                )
+            )
 
-        self.estimator = estimator
-        self.observationsList = observationsList
+    def make_ground_stations( self ) -> None: 
+        # Empty list of ground station objects.
+        self.gsList = []
+
+        # Get ground station info.
+        gsProperties = self.inputData.get_ground_stations()
+
+        # Iterate and create. 
+        for gs in gsProperties:
+            self.gsList.append( 
+                groundStation(
+                    name= gs[ 'name' ],
+                    parentBody= gs[ 'parent' ],
+                    position= gs[ 'position' ]
+                )
+            )
+        
+    def make_observations( self ) -> None: 
+
+        # Empty list of observations objects. 
+        self.obsList = []
+
+        # Get observations info. 
+        obsProperties, obsMargin = self.inputData.get_observations()
+
+        for obs in obsProperties:
+            match obs[ 'type' ]:
+                case 'one_way_dopp':
+                    self.obsList.append(
+                        oneWayDopplerObservationsClass(
+                            environmentReal= self.envReal,
+                            linkGroups= obs[ 'link_ends' ],
+                            intervals= obs[ 'interval' ],
+                            noiseSigma= obs[ 'noise_s' ],
+                            weightSigma= obs[ 'weight_s' ],
+                            countTime= obs[ 'count_time' ],
+                            epochMargin= obsMargin,
+                            name= obs[ 'name' ]
+                        )
+                    )
+                case _:
+                    raise ValueError(
+                        f"Observation type not recognized: {obs[' type' ]}\n"
+                        f"Should be:{OBSTYPES}"
+                    )
+
+    def make_environments( self ) -> None: 
+        # Get epoch properties.
+        estimationProperties = self.inputData.get_estimation()
+
+        # 
+        endEpoch = estimationProperties[ 'start_epoch' ] + estimationProperties[ 'total_len_s' ]
+        # Get environment properties.
+        centralBody, envPropertiesReal, envPropertiesRef = self.inputData.get_environment()
+
+        # Check central body. 
+        match centralBody:
+            case "Moon":
+                self.envReal = moonEnvironment(
+                    level= envPropertiesReal[ 'real_level' ],
+                    harmonicsMaxDegree= envPropertiesReal[ 'real_degree' ],
+                    simStartEpoch= estimationProperties[ 'start_epoch' ],
+                    simEndEpoch= endEpoch,
+                    timeStep= envPropertiesReal[ 'real_step' ],
+                    arcLength= envPropertiesReal[ 'real_arc_len' ],
+
+                    spacecrafts= self.scList,
+                    groundStations= self.gsList,
+
+                    skipArcCheck= True
+                )
+                self.envRef = moonEnvironment(
+                    level= envPropertiesRef[ 'ref_level' ],
+                    harmonicsMaxDegree= envPropertiesRef[ 'ref_degree' ],
+                    simStartEpoch= estimationProperties[ 'start_epoch' ],
+                    simEndEpoch= endEpoch,
+                    timeStep= envPropertiesRef[ 'ref_step' ],
+                    arcLength= envPropertiesRef[ 'ref_arc_len' ],
+
+                    spacecrafts= self.scList,
+                    groundStations= self.gsList,
+
+                    skipArcCheck= True
+                )
+            case "Mars": print("!! STILL NEEDS IMPLEMENTING !!")
+            case _: 
+                raise ValueError(
+                    f"Given input central body invalid: {centralBody}.\n"
+                    f"Available: {CENTBODIES}"
+                )
+
+    def make_estimator( self ) -> None: 
+
+        # Loads input data.
+        estProperties = self.inputData.get_estimation()
+
+        # Extracts variable parameter and values. 
+        self.parameter = estProperties[ 'parameter' ]
+        self.paramVals = estProperties[ 'param_values' ]
+
+        # Creates estimator object. 
+        self.estimator = estimatorClass(
+            environmentReal= self.envReal,
+            environmentReference= self.envRef,
+
+            degreeReference= self.envRef.harmonicsMaxDegree,
+            degreeEstimated= estProperties[ 'est_degree' ]
+        )
+
+    
 
     def set_dependent_variables( 
         self,
@@ -273,7 +402,7 @@ class runSet ():
         self.runInfo['startDate']= convert_to_date( self.runInfo['startEpoch'] )
         self.runInfo['endEpoch']= float( self.estimator.environmentReal.simEndEpoch )
         self.runInfo['endDate']= convert_to_date( self.runInfo['endEpoch'] )
-        self.runInfo['arcLength']= self.estimator.arcLengthReal
+        self.runInfo['arcLength']= self.estimator.environmentReal.arcLength
         self.runInfo['environmentReal']= \
             f'{self.estimator.environmentReal.frameOriginBody} - {self.estimator.environmentReal.level}'
         self.runInfo['degreeReal'] = self.estimator.environmentReal.harmonicsMaxDegree
@@ -317,7 +446,7 @@ class runSet ():
             # Saves observation characteristics. 
             self.runInfo['observParameters'].append( [
                 observation.name, [
-                    observation.interval,
+                    observation.intervals[0],
                     observation.noiseSigma 
                     ]
                 ] 
@@ -365,10 +494,11 @@ class runSet ():
             initialStateOffset= initialStateOffset
         )
 
-        # Estimate
+        # Estimate 
+        # TODO: Make printEstimationOutput Arg an input in the overall run. 
         self.estimator.make_estimation(
             maximumIterations= maxIterations,
-            printEstimationOutput= False,
+            printEstimationOutput= True,
             estimationDegree= estimationDegree,
 
             covarianceAnalysis= True
@@ -413,9 +543,16 @@ class runSet ():
             save= True, fileDir= self.runPath, fileName= ERRORMAPFILE,
             keepDegree= True )
 
+
+        ### TODO: This sucks, needs to be done via input file. 
+        if self.estimator.environmentReal.arcNumber > 1: multiArc = True
+        else: multiArc = False
+        ###
+
         # Saves analysis plots. 
         analysis = analysisLibrary( runDir= self.runPath )
-        analysis.load_propagation( realStatesPath= self.setPath + REALSTATESFILE )
+        analysis.load_propagation( realStatesPath= self.setPath + REALSTATESFILE,
+                                   multiArc= multiArc )
         analysis.plot_observation_density( title= "Observation Density", 
             degreeSlice= self.estimatedDegree + 20, save= True)
         analysis.load_correlation( corrFileName= CORRMATXFILE )
@@ -427,9 +564,7 @@ class runSet ():
             setPrefix: str= SETPREFIX,
             **kwargs ): 
 
-            # Make set folder.
-            self.setPath = self.make_folder( path= self.dayDir, prefix= setPrefix, 
-                                             number= self.setNum + 1  )
+            
 
             # Common elements in set. Specific to children classes.
             self.run_common( **kwargs )

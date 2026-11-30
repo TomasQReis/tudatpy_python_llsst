@@ -3,6 +3,9 @@
 # Library imports
 import yaml
 
+# Local imports.
+from src.environment.environment import convert_to_j2000
+
 # Constants
 # Template file path.
 TEMPLATEPATH = 'src/estimation/input_template.yaml'
@@ -59,6 +62,7 @@ def return_keys( data, maxDepth: int|None= 3 ) -> list[ str ]:
 
     return keys
         
+
 
 class yamlInput ():
 
@@ -127,6 +131,15 @@ class yamlInput ():
 
         # Estimation properties. 
         self.estProperties = self.data[ self.templateKeys[0] ]
+        # Convert epoch properties to usable values.
+        # (Seconds and seconds since J2000)
+        self.estProperties[ 'start_epoch' ] = convert_to_j2000(
+            self.estProperties[ 'start_date' ]
+        )
+        totalLength = self.estProperties[ 'total_len' ]
+        self.estProperties[ 'total_len_s' ] = (
+            24*60**2*totalLength[0] + 60**2*totalLength[1] + 60*totalLength[2]
+        )
 
         # Environment properties.
         envProperties = self.data[ self.templateKeys[1] ]
@@ -246,5 +259,5 @@ class yamlInput ():
             yaml.dump( self.data, file, sort_keys= False )
 
 
-testInput = yamlInput.from_file( "src/estimation/test_input.yaml" )
-testInput.parse_data()
+""" testInput = yamlInput.from_file( "src/estimation/test_input.yaml" )
+testInput.parse_data() """

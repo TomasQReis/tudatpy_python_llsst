@@ -12,8 +12,17 @@ est_properties:
     #- (...)
 
   # ===== EPOCH PROPERTIES =====
-  start_date: <start_date>                    # :float (seconds from J2000 fmt)
-  total_len: <total_len>                      # :float (Seconds)
+  start_date:                     # :list[ int ] 
+    - <year>
+    - <month>
+    - <day>
+    - <hour>
+    - <minute>
+    - <second>
+  total_len:                       # :list [float]
+    - <days>
+    - <hours>
+    - <minutes>
 
 # ===== ENVIRONMENT PROPERTIES =====
 env_properties:
@@ -51,8 +60,10 @@ sc_properties:
     name: <name>                              # :str
     mass: <mass>                              # :float
     init_kep_state: <init_kep_state>          # :list[ float ]
-    leader: <leader>                          # :str or None
-    leader_dist: <leader_dist>                # :float or None
+    # (semiMajorAxis [km], eccentricity[degs], inclination[degs], ...
+    # argOfPeriapsis[degs], longOfAscending[degs], trueAnom[degs])
+    leader: <leader>                          # :str or 0
+    leader_dist: <leader_dist>                # :float [km] or 0
 
   #sc_2:                                      # Repeat until sc_num. 
   #  name: (...)
@@ -64,7 +75,7 @@ gs_properties:
   gs_1:
     name: <name>                              # :str
     parent: <parent>                          # :str (Parent Body)
-    position: <position>                      # :list[ float ] (Cartesian pos)
+    position: <position>                      # :list[ float ] (Cartesian pos in body-fixed)
 
   #gs_2:                                      # Repeat until gs_num. 
   #  name: (...)
@@ -72,6 +83,7 @@ gs_properties:
 # ===== OBSERVATIONS PROPERTIES =====
 obs_properties:
   obs_num: <obs_num>
+  obs_margin: <obs_margin>                    # float. 
 
   obs_1:
     name: <name>                              # :str
