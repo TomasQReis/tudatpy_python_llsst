@@ -20,26 +20,30 @@ class oneWayDopplerObservationsClass ( observationsClass ):
 
     def __init__(
         self, 
-        environmentReal: environmentClass, 
-        linkGroups: Sequence[Sequence[body]], 
+        environmentReal: environmentClass,
+        linkGroups: Sequence[Sequence[body]],
+        intervals: Sequence[ float ] | float,
 
-        epochMargin: float = 1 * 60 ** 2, 
-        noiseSigma: float = 0,
+        epochMargin: float= 1*60**2,
+        noiseSigma: float= 0,
+        weightSigma: float= 0,
+        
+        uniqueObservationType: bool= True,
+
+        name: str= "one_way_doppler",
         
         countTime: float= 10,
         frequencyBand: FrequencyBands= FrequencyBands.s_band,
-
-        name: str= "one_way_doppler"
         ) -> None:
         
-        super().__init__(environmentReal, linkGroups, epochMargin,
-                         noiseSigma, 
-                         uniqueObservationType= True, 
+        super().__init__(environmentReal, linkGroups, intervals, epochMargin,
+                         noiseSigma, weightSigma, uniqueObservationType,
                          name= name)
 
         # Attributes. 
         self.countTime = countTime
         self.frequencyBand = [frequencyBand]        # Saved as sequence-like
+       
 
     def initial_setup(self):
 
@@ -98,20 +102,24 @@ class twoWayDopplerObservationsClass ( oneWayDopplerObservationsClass ):
 
     def __init__(
         self, 
-        environmentReal: environmentClass, 
-        epochMargin: float = 1 * 60 ** 2, 
-        linkGroups: Sequence[Sequence[body]] = [[]], 
-        noiseSigma: float = 0, 
-        uniqueObservationType: bool = True,
+        environmentReal: environmentClass,
+        linkGroups: Sequence[Sequence[body]],
+        intervals: Sequence[ float ] | float,
+
+        epochMargin: float= 1*60**2,
+        noiseSigma: float= 0,
+        weightSigma: float= 0,
+        
+        uniqueObservationType: bool= True,
+
+        name: str= "two_way_doppler",
         
         countTime: float= 10,
-        frequencyBand: FrequencyBands= FrequencyBands.s_band,
-
-        name: str= "two_way_doppler"
+        frequencyBand: FrequencyBands= FrequencyBands.s_band
         ) -> None:
         
-        super().__init__(environmentReal, linkGroups, epochMargin,
-                         noiseSigma, uniqueObservationType,
+        super().__init__(environmentReal, linkGroups, intervals, epochMargin,
+                         noiseSigma, weightSigma, uniqueObservationType,
                          name= name)
 
         self.countTime = countTime

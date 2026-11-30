@@ -42,6 +42,7 @@ def merge_observations(
     mergedLinkDefinitions   = []
     mergedModelSettings     = []
     mergedSimulatorSettings = []
+    mergedIntervals         = []
 
     for observation in observationList:
 
@@ -59,9 +60,14 @@ def merge_observations(
         mergedModelSettings.extend( observation.observationModelSettings )
         mergedSimulatorSettings.extend( observation.observationSimulatorSettings )
 
+        # Merges intervals. 
+        mergedIntervals.append( observation.intervals )
+
     # Initializes merged observations class. 
     mergedObservations = observationsClass(
         linkGroups= mergedLinkGroups,
+        intervals= mergedIntervals,
+
         environmentReal= observationList[0].environmentReal,
         uniqueObservationType= False
     )
@@ -108,9 +114,11 @@ class observationsClass ():
         # like connection bands for doppler. 
         environmentReal: environmentClass,
         linkGroups: Sequence[Sequence[body]],
+        intervals: Sequence[ float ] | float,
 
         epochMargin: float= 1*60**2,
         noiseSigma: float= 0,
+        weightSigma: float= 0,
         
         uniqueObservationType: bool= True,
 
@@ -122,18 +130,33 @@ class observationsClass ():
         # Sets interval between observations. 
         # TODO: This is a bad way to do this. Should have the possibility to 
         # choose an observation interval that differs from propagation. 
-        self.interval = float( self.environmentReal.timeStep ) 
-
-        # Initiates observation times attribute from reality environment. 
+        self.intervals = intervals
         
-        self.times = np.arange(
-            float( self.environmentReal.simStartEpoch ) + epochMargin,
-            step= self.interval,
-            stop= float( self.environmentReal.simEndEpoch ) - epochMargin
-        )
+
+        # Initiates observation times from single or list of observation intervals. 
+        if uniqueObservationType:
+            assert isinstance( intervals, float )
+            self.times = np.arange(
+                float( self.environmentReal.simStartEpoch ) + epochMargin,
+                step= intervals,
+                stop= float( self.environmentReal.simEndEpoch ) - epochMargin
+            )
+        else: 
+            assert intervals is Sequence[ float ]
+            # Empty list of observation times. 
+            self.times = []
+            # Array of times for each observable. 
+            for interval in intervals:
+                self.times.append( np.arange(
+                float( self.environmentReal.simStartEpoch ) + epochMargin,
+                step= interval,
+                stop= float( self.environmentReal.simEndEpoch ) - epochMargin
+            ) )
         
         self.linkGroups = linkGroups
         self.noiseSigma = noiseSigma
+        self.weightSigma = weightSigma              # Differs from noise. 
+
         self.name       = name
         self.uniqueObservationType = uniqueObservationType
 
@@ -216,9 +239,7 @@ class observationsClass ():
         )
 
     # Makes observation simulation settings. Needs observation model settings. 
-    def make_simulation_settings(
-        self,
-    ):
+    def make_simulation_settings( self ):
 
         # Empty light time corrections settings. 
         # NOTE: As of now unused. 
@@ -230,7 +251,7 @@ class observationsClass ():
                 self.observationSimulatorSettings.append( tabulated_simulation_settings(
                     observable_type= self.observationType[typeIndex],
                     link_ends= linkDefinition,
-                    simulation_times= self.times, # type: ignore (Float == time)
+                    simulation_times= self.times[ typeIndex ], # type: ignore (Float == time)
                     )
                 )
         else:
