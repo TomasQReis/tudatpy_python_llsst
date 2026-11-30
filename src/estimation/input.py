@@ -1,12 +1,64 @@
 # Contains functions related to reading and writing input yaml files.
 
-
 # Library imports
 import yaml
 
 # Constants
 # Template file path.
 TEMPLATEPATH = 'src/estimation/input_template.yaml'
+INPUTFILENAME = "input.yaml"
+
+# Implemented inputs
+CENTBODIES = ["Moon","Mars"]
+OBSTYPES = ['one_way_dopp']
+
+def contains_key ( data, key: str, maxDepth: int= 3 ) -> bool:
+    """Checks whether key exists in data or in nested dictionaries within it.
+
+    Args:
+        data: Dictionary to search (non-dicts return False).
+        key (str): Key to look for.
+        maxDepth (int): Number of dictionary layers to search. Defaults to 3.
+
+    Returns:
+        bool: True if key is found within maxDepth layers.
+    """
+    if not isinstance( data, dict ) or maxDepth == 0:
+        return False
+    if key in data:
+        return True
+    return any( contains_key( value, key, maxDepth - 1 ) for value in data.values() )
+
+def return_keys( data, maxDepth: int|None= 3 ) -> list[ str ]:
+    """Collects nested dictionary keys layer by layer: all first-layer keys,
+    then all second-layer keys, and so on.
+
+    Args:
+        data: Dictionary to read (non-dicts give no keys).
+        maxDepth (int | None): Number of layers to read. None reads all layers.
+
+    Returns:
+        list[str]: Keys in file order, each followed by the keys nested under it.
+
+    Examples:
+        >>> collect_keys( { "a": { "b": 1, "c": { "d": 2 } }, "e": 3 } )
+        ['a', 'b', 'c', 'd', 'e']
+        >>> collect_keys( { "a": { "b": 1, "c": { "d": 2 } }, "e": 3 }, maxDepth= 2 )
+        ['a', 'b', 'c', 'e']
+    """
+    keys, layer, depth = [], [ data ], 0
+
+    # Iterates through layers. 
+    while layer and ( maxDepth is None or depth < maxDepth ):
+
+        dicts = [ d for d in layer if isinstance( d, dict ) ]
+        keys.extend( key for d in dicts for key in d )
+        # values become the next layer
+        layer = [ value for d in dicts for value in d.values() ]   
+        depth += 1
+
+    return keys
+        
 
 class yamlInput ():
 
@@ -39,10 +91,18 @@ class yamlInput ():
     @classmethod
     def from_args( cls, inputDict: dict ): pass 
 
+    @classmethod
+    def from_empty( cls ): 
+
+        return cls( {} )
+
     # Check all template keys are present in data.
-    def check_keys( self ):
+    def check_keys( self, maxDepth: int= 3 ):
         """Checks that the loaded data contains every top and 2nd level key
         of the template. 
+
+        Args: 
+            maxDepth: 
 
         Raises:
             KeyError: If any template keys are missing from self.data. The message
@@ -51,18 +111,9 @@ class yamlInput ():
 
         missing = []
 
-        #for key in self.templateKeys:
         for key in self.templateKeys:
-            for dataKey, value in self.data.items(): 
-                # Checks first layer of data keys. 
-                if key == dataKey: 
-                    break
-                # Checks second layer of data keys. 
-                elif isinstance( value, dict ) and key in value.keys():
-                    break
-            else:
-                # If key is not found, add to list. 
-                missing.append( key )
+            if not contains_key( data= self.data, key= key, maxDepth= maxDepth ):
+                missing.append( key ) 
 
         # Raises key error on missing keys. 
         if len( missing ) > 0:
@@ -86,7 +137,7 @@ class yamlInput ():
         # Spacecraft properties.
         scProperties = self.data[ self.templateKeys[2] ]
         self.scList = self.load_items( data= scProperties, prefix= 'sc' )
-
+    
         # Ground station properties. 
         gsProperties = self.data[ self.templateKeys[3] ]
         self.gsList = self.load_items( data= gsProperties, prefix= 'gs' )
@@ -94,6 +145,7 @@ class yamlInput ():
         # Observation properties. 
         obsProperties = self.data[ self.templateKeys[4] ]
         self.obsList = self.load_items( data= obsProperties, prefix= 'obs' )
+        self.obsMargin = self.data[ self.templateKeys[4] ]['obs_margin']
 
         # Parsed flag. 
         self.parsed = True
@@ -117,7 +169,10 @@ class yamlInput ():
 
     def get_observations( self ):
         if not self.parsed: self.parse_data()
-        return self.obsList
+        return self.obsList, self.obsMargin
+
+    def get_template_keys( self ): 
+        return self.templateKeys
 
     # Sweep through variable number items (spacecraft, ground stations and 
     # observables)
@@ -168,7 +223,7 @@ class yamlInput ():
         return items
         
     # Load template file. 
-    def load_template( self, templatePath: str= TEMPLATEPATH ):
+    def load_template( self, templatePath: str= TEMPLATEPATH, maxDepth: int= 3 ):
         '''Loads template path and keys. This function should not be accessed outside
         of the class.
 
@@ -181,14 +236,7 @@ class yamlInput ():
         with open( templatePath, 'r' ) as file:
             template = yaml.safe_load( file )
 
-        # Adds top level keys. 
-        keys = [ *template.keys() ]
-        secondKeys = []
-        # Add second layer of keys. 
-        for value in template.values():
-            secondKeys.extend( [ *value.keys() ] )
-
-        keys.extend( secondKeys )
+        keys = return_keys( data= template, maxDepth= maxDepth )
 
         return keys
 
@@ -196,3 +244,7 @@ class yamlInput ():
     def save_input( self, filePath: str, fileName: str= 'input.yaml' ):
         with open( filePath + fileName, 'w' ) as file: 
             yaml.dump( self.data, file, sort_keys= False )
+
+
+testInput = yamlInput.from_file( "src/estimation/test_input.yaml" )
+testInput.parse_data()
