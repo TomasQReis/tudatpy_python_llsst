@@ -61,6 +61,7 @@ def merge_observations(
         mergedSimulatorSettings.extend( observation.observationSimulatorSettings )
 
         # Merges intervals. 
+        assert isinstance( observation.intervals, float )
         mergedIntervals.append( observation.intervals )
 
     # Initializes merged observations class. 
@@ -78,7 +79,7 @@ def merge_observations(
     # Overwrites link definitions.
     mergedObservations.linkDefinitions = mergedLinkDefinitions
 
-    # Overwrites simulator and model settings. 
+    # Overwrites simulator settings and model settings. 
     mergedObservations.observationModelSettings     = mergedModelSettings
     mergedObservations.observationSimulatorSettings = mergedSimulatorSettings
 
@@ -117,8 +118,8 @@ class observationsClass ():
         intervals: Sequence[ float ] | float,
 
         epochMargin: float= 1*60**2,
-        noiseSigma: float= 0,
-        weightSigma: float= 0,
+        noiseSigma: float= 0.0,
+        weightSigma: float= 0.0,
         
         uniqueObservationType: bool= True,
 
@@ -142,7 +143,7 @@ class observationsClass ():
                 stop= float( self.environmentReal.simEndEpoch ) - epochMargin
             )
         else: 
-            assert intervals is Sequence[ float ]
+            assert isinstance( intervals, Sequence )
             # Empty list of observation times. 
             self.times = []
             # Array of times for each observable. 
@@ -169,6 +170,7 @@ class observationsClass ():
         self.make_link_definitions()
         self.make_model_settings()
         self.make_simulation_settings()
+        self.make_simulator_settings_noise()
        
         
     def make_link_definitions( self ) -> None:
@@ -219,7 +221,7 @@ class observationsClass ():
             # Link definition list. 
             linkDefinitions.append( estimation.observable_models_setup.links.link_definition( linkEndIds ) )
 
-        self.linkEndsDict       = linkEndIds
+        self.linkEndIds       = linkEndIds
 
         self.linkDefinitions    = linkDefinitions
 
@@ -264,28 +266,6 @@ class observationsClass ():
                     )
                 )
 
-        # NOTE: The following snippet is commented out as it may not be needed.
-        # Previously it solved an issue with the ground-stations causing
-        # light-time correction errors that crashed the estimation. 
-        # Left here "just in case". 
-        """ for observationType in self.linkEndsPerObservableType:
-            for linkEndIndex in range( len( self.linkEndsPerObservableType[observationType] ) ):
-                # Extracts transmitter name.
-                transmitterBody = self.linkEndsPerObservableType[observationType][linkEndIndex].link_end_id(
-                    link_end_type= links.LinkEndType.transmitter ).body_name
-                
-                # If transmitter is Earth, sets reference link to receiver. 
-                if transmitterBody == "Earth": referenceLink = LinkEndType.receiver
-                else: referenceLink = LinkEndType.transmitter
-    
-                self.observationSimulatorSettings.append( tabulated_simulation_settings(
-                    observable_type= self.observationType,
-                    link_ends= self.linkEndsPerObservableType[observationType][linkEndIndex],
-                    simulation_times= self.times, # type: ignore (Float == time)
-                    # Depending on ground station link end chooses receiver or transmitter. 
-                    reference_link_end_type= referenceLink
-        ) ) """
-
     # Adds observation noise settings. 
     def make_simulator_settings_noise( self ):
 
@@ -293,12 +273,14 @@ class observationsClass ():
         # NOTE: This only works for isolated observations. In merged observations
         # there will be issues if multiple observationTypes are present. 
         for currentLinkDefinition in self.linkDefinitions:
-            random_noise.add_gaussian_noise_to_observable_for_link_ends(
-                observation_simulation_settings_list= self.observationSimulatorSettings,
-                noise_amplitude= self.noiseSigma,
-                observable_type= self.observationType[0],
-                link_definition= currentLinkDefinition
-            )
+            if self.noiseSigma > 0:
+                random_noise.add_gaussian_noise_to_observable_for_link_ends(
+                    observation_simulation_settings_list= self.observationSimulatorSettings,
+                    noise_amplitude= self.noiseSigma,
+                    observable_type= self.observationType[0],
+                    link_definition= currentLinkDefinition
+                )
+            else: pass
 
     # Sets ancillary settings. 
     def make_simulator_settings_ancillary(
@@ -315,13 +297,13 @@ class observationsClass ():
         """Simulates observations provided simulator and its settings have been
         previously created."""
 
-        self.simulatedObservations = observations_wrapper.simulate_observations(
+        self.obsCollection = observations_wrapper.simulate_observations(
             simulation_settings= self.observationSimulatorSettings,
             observation_simulators= self.observationSimulator,
             bodies= self.environmentReal.systemOfBodies
         )
 
-        return self.simulatedObservations
+        return self.obsCollection
 
     # Set new noise sigma.
     def set_noise_sigma( self, noiseSigma: float ): 
@@ -330,6 +312,21 @@ class observationsClass ():
 
         # Re-sets simulator noise settings. 
         self.make_simulator_settings_noise() 
+
+    # Save observations. 
+    def save_observations( self, fileDir: str, fileName: str ):
+        ''' Saves the observation collection (self.obsCollection) to a binary
+        file at fileDir + fileName.
+
+        Args:
+            fileDir (str): Directory to save into, ending in '/'.
+            fileName (str): Name of the output file.
+        '''
+
+        # Saves to file. 
+        self.obsCollection.save_to_binary( # type: ignore
+            path= fileDir + fileName
+        )
 
     # Returns array of observation values and epochs. 
     def get_observations( 
@@ -359,7 +356,7 @@ class observationsClass ():
                 observable_type_vector= self.observationType )
         
         # Extracts observation values and epochs. 
-        listOfValues, listOfEpochs = self.simulatedObservations.get_observations_and_times(
+        listOfValues, listOfEpochs = self.obsCollection.get_observations_and_times(
             parser
         )
 
