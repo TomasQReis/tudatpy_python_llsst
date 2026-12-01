@@ -589,10 +589,10 @@ class runSet ():
                 self.estimation_sweep()
             case 'env_properties': 
                 print( 'Environment properties sweep started...' )
-                #self.run_env_sweep()
+                self.environment_sweep()
             case 'sc_properties': 
                 print( 'Spacecraft properties sweep started...' )
-                #self.run_spacecraft_sweep()
+                #self.spacecraft_sweep()
             case 'gs_properties': 
                 print( 'Ground station properties sweep started...' )
                 pass
@@ -600,6 +600,7 @@ class runSet ():
                 print( 'Observation properties sweep started...' )
                 self.observation_sweep()
 
+    ### Sweep options. 
     def estimation_sweep( self ):
 
         # Creates common elements. 
@@ -609,6 +610,7 @@ class runSet ():
         self.make_observations()
 
         # Reality propagation and observations are also common elements. 
+        # Skips saving. 
         self.run_reality( save= False )
         self.run_observations( save= False ) 
 
@@ -625,18 +627,19 @@ class runSet ():
             self.save_propagation()
             self.save_observations()
 
+            # Create specific estimator. 
+            self.make_estimator(
+                varying= True,
+                parameter= self.parameter[1],
+                value= value
+            )
+
             # Start counting time. 
             startTime = time.process_time()
 
             # Catch exceptions to run attempts.
             try:
-                # Create specific estimator. 
-                self.make_estimator(
-                    varying= True,
-                    parameter= self.parameter[1],
-                    value= value
-                )
-
+                # Run. 
                 self.run_estimation()
                 self.run_analysis()
 
@@ -647,29 +650,61 @@ class runSet ():
 
                 self.runNum += 1
 
-            except Exception:
-
-                crashFile = f'crash_log_{self.runNum+1}.txt'
-
-                exceptionFile = self.setPath + crashFile
+            except Exception: 
                 # Crash log. 
-                with open( exceptionFile, 'w' ) as file:
-                    file.write(f'Run failed at {datetime.now():%Y-%m-%d %H:%M:%S}\n') 
-                    traceback.print_exc( file= file )
-
-                print( f"Run failed. See {crashFile}.")
-                # Saves run as failed.
-                self.runOutcome.append( 0 )
-                # End counting and save. 
-                self.runDuration.append( time.process_time() - startTime )
-
-                # Increase run number. 
-                self.runNum += 1
+                self.raise_run_failure( startTime= startTime )
 
                 continue
 
         # Save set info.
         self.save_set_info()
+
+    def environment_sweep( self ):
+
+        # Creates common elements. 
+        self.make_spacecraft()
+        self.make_ground_stations()
+
+        i = 0
+        for value in self.paramVals:
+            # Progress report. 
+            print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
+            i += 1
+
+            # Create unique elements. 
+            self.make_environments(
+                varying= True,
+                varyingEnv= self.parameter[1],
+                varyingParameter= self.parameter[2],
+                value= value
+            )
+            self.make_observations()
+            self.make_estimator()
+
+            startTime = time.process_time()
+
+            try:
+                # Run and save reality and observations. 
+                self.run_reality()
+                self.run_observations()
+
+                # Run estimation and analysis. 
+                self.run_estimation()
+                self.run_analysis()
+
+                # Saves run as success.
+                self.runOutcome.append( 1 )
+                # End counting and save. 
+                self.runDuration.append( time.process_time() - startTime )
+
+                self.runNum += 1
+
+            except Exception: 
+                
+                self.raise_run_failure( startTime= startTime )
+
+                continue
+
 
     def set_dependent_variables( 
         self,
@@ -697,6 +732,26 @@ class runSet ():
             )
         ]
         if extraVariables: self.dependentVariables += extraVariables
+
+    # Separate function for saving crash log. 
+    def raise_run_failure( self, startTime: float ):
+
+        crashFile = f'crash_log_{self.runNum+1}.txt'
+
+        exceptionFile = self.setPath + crashFile
+        # Crash log. 
+        with open( exceptionFile, 'w' ) as file:
+            file.write(f'Run failed at {datetime.now():%Y-%m-%d %H:%M:%S}\n') 
+            traceback.print_exc( file= file )
+
+        print( f"Run failed. See {crashFile}.")
+        # Saves run as failed.
+        self.runOutcome.append( 0 )
+        # End counting and save. 
+        self.runDuration.append( time.process_time() - startTime )
+
+        # Increase run number. 
+        self.runNum += 1
 
 
     def observation_sweep( self ):
