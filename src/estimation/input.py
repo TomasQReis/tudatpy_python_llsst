@@ -2,6 +2,7 @@
 
 # Library imports
 import yaml
+import numpy as np
 
 # Local imports.
 from src.environment.environment import convert_to_j2000
@@ -14,6 +15,17 @@ INPUTFILENAME = "input.yaml"
 # Implemented inputs
 CENTBODIES = ["Moon","Mars"]
 OBSTYPES = ['one_way_dopp']
+
+# Divider comment written above each top level section when saving input.
+# Matches the dividers in input_template.yaml.
+SECTIONDIVIDERS = {
+    'set_properties': '# ===== SET PROPERTIES =====',
+    'est_properties': '# ===== ESTIMATION PROPERTIES =====',
+    'env_properties': '# ===== ENVIRONMENT PROPERTIES =====',
+    'sc_properties':  '# ===== SPACECRAFT =====',
+    'gs_properties':  '# ===== GROUND STATIONS =====',
+    'obs_properties': '# ===== OBSERVATIONS PROPERTIES =====',
+}
 
 def contains_key ( data, key: str, maxDepth: int= 3 ) -> bool:
     """Checks whether key exists in data or in nested dictionaries within it.
@@ -129,48 +141,78 @@ class yamlInput ():
     # Parse data into useful variables. 
     def parse_data( self ) -> None:         
 
+        # Set properties.
+        self.setProperties = self.data[ self.templateKeys[0] ]
+
         # Estimation properties. 
-        self.estProperties = self.data[ self.templateKeys[0] ]
+        self.estProperties = self.data[ self.templateKeys[1] ]
+
         # Convert epoch properties to usable values.
         # (Seconds and seconds since J2000)
+
         self.estProperties[ 'start_epoch' ] = convert_to_j2000(
-            self.estProperties[ 'start_date' ]
+            [ *self.estProperties[ 'start_date' ].values() ]
         )
         totalLength = self.estProperties[ 'total_len' ]
         self.estProperties[ 'total_len_s' ] = (
-            24*60**2*totalLength[0] + 60**2*totalLength[1] + 60*totalLength[2]
+            24*60**2*totalLength[ 'total_days' ] + 
+            60**2*totalLength[ 'total_hours' ] + 
+            60*totalLength[ 'total_minutes' ]
         )
+        
 
         # Environment properties.
-        envProperties = self.data[ self.templateKeys[1] ]
+        envProperties = self.data[ self.templateKeys[2] ]
         self.centralBody = envProperties[ 'central_body' ]
-        self.envRealProperties = envProperties[ 'real_env' ]
-        self.envRefProperties = envProperties[ 'ref_env' ]
+        self.envProperties = { key: envProperties[ key ] for key in
+            [ 'real_env', 'ref_env' ] }
+
 
         # Spacecraft properties.
-        scProperties = self.data[ self.templateKeys[2] ]
+        scProperties = self.data[ self.templateKeys[3] ]
         self.scList = self.load_items( data= scProperties, prefix= 'sc' )
+
+        # Converts parsed data to base SI units. 
+        for i, sc in enumerate( self.scList ):
+            # Km to m.
+            self.scList[i][ 'init_kep_state' ]['sma'] = sc[ 'init_kep_state' ]['sma']*1e3
+            self.scList[i][ 'leader_dist' ] = sc[ 'leader_dist' ]*1e3
+
+            # Degrees to radians. 
+            self.scList[i][ 'init_kep_state' ][ 'inc' ] = np.deg2rad( 
+                sc[ 'init_kep_state' ][ 'inc' ] )
+            self.scList[i][ 'init_kep_state' ][ 'arg_pe' ] = np.deg2rad( 
+                sc[ 'init_kep_state' ][ 'arg_pe' ] )
+            self.scList[i][ 'init_kep_state' ][ 'long_asc' ] = np.deg2rad( 
+                sc[ 'init_kep_state' ][ 'long_asc' ] )
+            self.scList[i][ 'init_kep_state' ][ 'true_anom' ] = np.deg2rad( 
+                sc[ 'init_kep_state' ][ 'true_anom' ] )
+
     
         # Ground station properties. 
-        gsProperties = self.data[ self.templateKeys[3] ]
+        gsProperties = self.data[ self.templateKeys[4] ]
         self.gsList = self.load_items( data= gsProperties, prefix= 'gs' )
 
         # Observation properties. 
-        obsProperties = self.data[ self.templateKeys[4] ]
+        obsProperties = self.data[ self.templateKeys[5] ]
         self.obsList = self.load_items( data= obsProperties, prefix= 'obs' )
-        self.obsMargin = self.data[ self.templateKeys[4] ]['obs_margin']
+        self.obsMargin = self.data[ self.templateKeys[5] ]['obs_margin']
 
         # Parsed flag. 
         self.parsed = True
 
     # Bunch of getter functions for specific parts of input data. 
+    def get_set( self ):
+        if not self.parsed: self.parse_data()
+        return self.setProperties
+
     def get_estimation( self ):
         if not self.parsed: self.parse_data()
         return self.estProperties
 
-    def get_environment( self ): 
+    def get_environment( self ) -> tuple[ dict, dict ]: 
         if not self.parsed: self.parse_data()
-        return self.centralBody, self.envRealProperties, self.envRefProperties
+        return self.centralBody, self.envProperties
     
     def get_spacecraft( self ):
         if not self.parsed: self.parse_data()
@@ -255,9 +297,14 @@ class yamlInput ():
 
     # Save input data to file. 
     def save_input( self, filePath: str, fileName: str= 'input.yaml' ):
-        with open( filePath + fileName, 'w' ) as file: 
-            yaml.dump( self.data, file, sort_keys= False )
+        with open( filePath + fileName, 'w' ) as file:
+            for key, section in self.data.items():
 
+                # Writes divider comment, if one is defined for this section.
+                divider = SECTIONDIVIDERS.get( key )
+                if divider:
+                    file.write( divider + '\n' )
 
-""" testInput = yamlInput.from_file( "src/estimation/test_input.yaml" )
-testInput.parse_data() """
+                # Dumps this section only, followed by a blank line.
+                sectionText = yaml.dump( { key: section }, sort_keys= False )
+                file.write( sectionText + '\n' )

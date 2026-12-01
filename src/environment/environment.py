@@ -199,7 +199,7 @@ class environmentClass ():
         spacecrafts: list[spacecraft],
         groundStations: list[groundStation],
 
-        arcTimeLength: float= 0.0,
+        arcLength: float= 0.0,
         skipArcCheck: bool= False,
 
         level: int= 1,
@@ -213,7 +213,7 @@ class environmentClass ():
         self.simEndEpoch = simEndEpoch
         self.timeStep = timeStep
 
-        self.arcTimeLength  = arcTimeLength
+        self.arcLength  = arcLength
         self.skipArcCheck   = skipArcCheck
 
         self.level = level
@@ -230,15 +230,15 @@ class environmentClass ():
         self.arcInitialEpochs = []
 
         # Checks multi-arc propagation.
-        if arcTimeLength != 0.0:
+        if arcLength != 0.0:
             if not skipArcCheck:
                 # Checks arc length limits. 
                 check_arc_timespan_limit(
-                    arcLength= arcTimeLength,
+                    arcLength= arcLength,
                     timeSpan= float(self.simEndEpoch)
                 )
             # Number of arcs.
-            self.arcNumber = int( float(self.simEndEpoch - self.simStartEpoch) // arcTimeLength ) 
+            self.arcNumber = int( float(self.simEndEpoch - self.simStartEpoch) // arcLength ) 
             self.make_arc_epochs()
         else: 
             self.arcNumber = 1
@@ -326,12 +326,12 @@ class environmentClass ():
             stateBodyFixed = element_conversion.keplerian_to_cartesian_elementwise(
                 gravitational_parameter= self.systemOfBodies.get(
                     self.frameOriginBody).gravitational_parameter,
-                semi_major_axis= spacecraft.keplerianElems[0],
-                eccentricity= spacecraft.keplerianElems[1],
-                inclination= spacecraft.keplerianElems[2],
-                argument_of_periapsis= spacecraft.keplerianElems[3],
-                longitude_of_ascending_node= spacecraft.keplerianElems[4],
-                true_anomaly= spacecraft.keplerianElems[5],
+                semi_major_axis= spacecraft.keplerianElems['sma'],
+                eccentricity= spacecraft.keplerianElems['ecc'],
+                inclination= spacecraft.keplerianElems['inc'],
+                argument_of_periapsis= spacecraft.keplerianElems['arg_pe'],
+                longitude_of_ascending_node= spacecraft.keplerianElems['long_asc'],
+                true_anomaly= spacecraft.keplerianElems['true_anom'],
             ) 
 
             # Transforms from body fixed to inertial. 
@@ -345,7 +345,8 @@ class environmentClass ():
             spacecraftInitialStates.append( stateInertial )
 
         # Flatten out state vector.
-        self.spacecraftInitialStates = np.concatenate( spacecraftInitialStates )
+        self.spacecraftInitialStates = np.concatenate( spacecraftInitialStates,
+                                                      axis= 0 )
 
     # Empty propagation level selector. 
     def select_propagation_level( self ): return None
@@ -354,12 +355,10 @@ class environmentClass ():
 
         # Creates array of values for start and end epochs of each arc. 
         self.arcEpochs = np.append( 
-            np.arange( float( self.simStartEpoch ), step= self.arcTimeLength, 
+            np.arange( float( self.simStartEpoch ), step= self.arcLength, 
                 stop= float( self.simEndEpoch ) ),
             float( self.simEndEpoch ) 
         )
-
-        print( self.arcEpochs )
 
     # Propagation settings creator. 
     def make_propagation_settings( 
@@ -447,7 +446,7 @@ class environmentClass ():
                 for arc in range(self.arcNumber):
                     # Arc termination time. 
                     if arc < self.arcNumber-1: 
-                        arcFinalTime = self.simStartEpoch + self.arcTimeLength * (arc+1) 
+                        arcFinalTime = self.simStartEpoch + self.arcLength * (arc+1) 
                     else: 
                         # Avoids propagating beyond final epoch. 
                         arcFinalTime = self.simEndEpoch
@@ -485,7 +484,7 @@ class environmentClass ():
                 for arc in range(self.arcNumber):
                     # Arc termination time. 
                     if arc < self.arcNumber-1: 
-                        arcFinalTime = self.simStartEpoch + self.arcTimeLength * (arc+1) 
+                        arcFinalTime = self.simStartEpoch + self.arcLength * (arc+1) 
                     else: 
                         # Avoids propagating beyond final epoch. 
                         arcFinalTime = self.simEndEpoch

@@ -1,28 +1,51 @@
+
+# ===== SET PROPERTIES =====
+set_properties:
+  # Set varying parameter
+  parameter:                                  # :list[ str ] (Key of parameter)
+    - <top_key>
+    - <sub_key>
+    - <sub_sub_key>
+    # OR...
+    #- <top_key>
+    #- <name_1>:         # Name here refers to the name of spacecraft,
+    #  - <obj_key>       # observation or ground station. 
+    #- <name_2>:     
+    #  - <obj_key>
+    # Etc...
+  param_values:                               # :list[ float | int ]
+    - val1              # Mind the space after the dash
+    - val2 
+    - val3
+    #- (...)
+
+
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
   est_degree: <est_degree>                    # :int 
   max_iters: <max_iters>                      # :int
   max_resid: <max_resid>                      # :float
-  # Set varying parameter
-  parameter: <parameter>                      # :str (Key of parameter)
-  param_values:                               # :list[ float ]
-    - val1        # Mind the space after the dash
-    - val2 
-    - val3
-    #- (...)
+  state_offset:     # Initial state offset. 
+    - <x_offset>    # m
+    - <y_offset>
+    - <z_offset>
+    - <Vx_offset>   # m/s
+    - <Vy_offset>
+    - <Vz_offset>
+
 
   # ===== EPOCH PROPERTIES =====
   start_date:                     # :list[ int ] 
-    - <year>
-    - <month>
-    - <day>
-    - <hour>
-    - <minute>
-    - <second>
+    start_year: <start_year>    # Year
+    start_month: <start_month>      # Month
+    start_day: <start_day>       # Day
+    start_hour: <start_hour>       # Hour
+    start_minute: <start_minute>       # Minute
+    start_second: <start_second>       # Second
   total_len:                       # :list [float]
-    - <days>
-    - <hours>
-    - <minutes>
+    total_days: <total_days>       # Days
+    total_hours: <total_hours>       # Hours
+    total_minutes: <total_minutes>       # Minutes
 
 # ===== ENVIRONMENT PROPERTIES =====
 env_properties:
@@ -30,27 +53,27 @@ env_properties:
 
   # == REALITY ==
   real_env:
-    real_step: <real_step>                      # :float
-    real_arc_len: <real_arc_len>                # :float
+    step: <real_step>                      # :float
+    arc_len: <real_arc_len>                # :float
 
-    real_level: <real_level>                    # :int
-    real_degree: <real_degree>                  # :int
-    real_custom_flag: <real_custom_flag>        # :int (0 or 1)
-    real_custom_file: <real_custom_file>        # :str (local path)
+    level: <real_level>                    # :int
+    degree: <real_degree>                  # :int
+    custom_flag: <real_custom_flag>        # :int (0 or 1)
+    custom_file: <real_custom_file>        # :str (local path)
 
-    real_orientation: <real_orientation>        # :str
+    orientation: <real_orientation>        # :str
 
   # == REFERENCE ==
   ref_env:
-    ref_step: <ref_step>                        # :float
-    ref_arc_len: <ref_arc_len>                  # :float
+    step: <ref_step>                        # :float
+    arc_len: <ref_arc_len>                  # :float
 
-    ref_level: <ref_level>                      # :int
-    ref_degree: <ref_degree>                    # :int
-    ref_custom_flag: <ref_custom_flag>          # :int (0,1)
-    ref_custom_file: <ref_custom_file>          # :str (local path)
+    level: <ref_level>                      # :int
+    degree: <ref_degree>                    # :int
+    custom_flag: <ref_custom_flag>          # :int (0,1)
+    custom_file: <ref_custom_file>          # :str (local path)
 
-    ref_orientation: <ref_orientation>          # :str
+    orientation: <ref_orientation>          # :str
 
 # == SPACECRAFT ==
 sc_properties:
@@ -59,10 +82,14 @@ sc_properties:
   sc_1: 
     name: <name>                              # :str
     mass: <mass>                              # :float
-    init_kep_state: <init_kep_state>          # :list[ float ]
-    # (semiMajorAxis [km], eccentricity[degs], inclination[degs], ...
-    # argOfPeriapsis[degs], longOfAscending[degs], trueAnom[degs])
-    leader: <leader>                          # :str or 0
+    init_kep_state:                           # :list[ float ]
+      sma: <sma>              # [km]
+      ecc: <ecc>
+      inc: <inc>              # [degs]
+      arg_pe: <arg_pe>        # [degs]
+      long_asc: <long_asc>    # [degs]
+      true_anom: <true_anom>  # [degs]
+    leader: <leader>                          # :str (leader name) or 0
     leader_dist: <leader_dist>                # :float [km] or 0
 
   #sc_2:                                      # Repeat until sc_num. 

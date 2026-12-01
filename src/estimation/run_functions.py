@@ -4,7 +4,7 @@
 
 
 ### Library imports
-from typing import Any
+from typing import Sequence
 
 import numpy as np
 import re
@@ -18,13 +18,14 @@ from pathlib import Path
 ### Tudat Imports
 from tudatpy.interface import spice
 from tudatpy.dynamics.propagation_setup import dependent_variable
+from tudatpy.estimation.observations.observations_processing import observation_parser
 
 ### Local imports
-from src.bodies.bodies import spacecraft, groundStation
+from src.bodies.bodies import spacecraft, groundStation, body
 
 from src.estimation.estimator_class import estimatorClass
 
-from src.observations.observation_class import observationsClass
+from src.observations.observation_class import observationsClass, merge_observations
 from src.observations.n_way_doppler import oneWayDopplerObservationsClass
 
 from src.environment.harmonics_class import shModelClass, shPyshClass
@@ -35,6 +36,44 @@ from src.estimation.analysis import *
 from src.estimation.input import yamlInput, CENTBODIES, OBSTYPES, INPUTFILENAME
 
 
+def match_name_body( names: list[ str ], bodies: list[ body ] ):
+    ''' Returns the bodies whose name is in 'names', in the order of 'names'.
+
+    Args:
+        names (list[str]): Names of the bodies to find.
+        bodies (list[body]): Bodies to search through.
+
+    Returns:
+        list[body]: Matching bodies. Names with no match are skipped.
+
+    Raises:
+        Warning: If a specific name is not found within bodies list. 
+        ValueError: If no body matches any of the names.
+    '''
+
+    # Empty list. 
+    matchingBodies = []
+
+    # Iterates through both lists. 
+    for name in names:
+        for body in bodies: 
+            if name == body.name: 
+                matchingBodies.append( body )
+                break
+        # Warning if given name is not found in bodies. 
+        else: print(
+            f'WARNING: Name {name} not found in bodies.'
+        )
+
+    # Exception for empty list. 
+    if not matchingBodies: raise ValueError(
+        f'No bodies with matching names found.\n'
+        f'Names: {names}'
+    )
+
+
+    return matchingBodies 
+                
 
 class runSet ():
 
@@ -56,9 +95,13 @@ class runSet ():
 
         # Paths
         self.resultsPath        = resultsPath 
-        self.inputPath          = inputPath     # TODO: Check if necessary in the end. 
+        self.inputPath          = inputPath    
 
-        self.runPath            = ''
+        # Forced attributes. 
+        self.forceSetNum = forceSetNum
+        self.setNumForced = setNumForced
+        self.forceRunNum = forceRunNum
+        self.runNumForced = runNumForced
         
         # Run outcome. 0: Failure, 1: Success, 2: Warnings. 
         self.runOutcome: list[ int ] = []
@@ -70,30 +113,39 @@ class runSet ():
         self.runInfo['flags'] = []
         self.runInfo['observParameters'] = []
 
-        # Load spice kernels. Necessary for any run. 
-        spice.load_standard_kernels()
+        # Read input file and save to set folder. 
+        self.inputData = yamlInput.from_file( inputPath= self.inputPath )
 
         # Makes day folder on class creation if it does not exist. 
         self.make_day_folder()
 
         # Set number to forced. Otherwise reads highest.
-        if forceSetNum: self.setNum = setNumForced
+        if self.forceSetNum: self.setNum = self.setNumForced
         else: 
             self.setNum = self.get_highest_folder( 
                 path= self.dayDir, prefix= SETPREFIX )
             
-        # Make set folder.
-        self.setPath = self.make_folder( path= self.dayDir, prefix= SETPREFIX, 
-                                                number= self.setNum + 1  )
-
         # Run number to forced. 
-        if forceRunNum: self.runNum = runNumForced
+        if self.forceRunNum: self.runNum = self.runNumForced
         else: self.runNum = 0
 
-        # Read input file and save to set folder. 
-        self.inputData = yamlInput.from_file( inputPath= inputPath )
-        self.inputData.save_input( filePath= self.setPath + INPUTFILENAME )
+        # Make set folder.
+        self.setPath = self.make_folder( path= self.dayDir, prefix= SETPREFIX, 
+                                        number= self.setNum + 1  )
+        # Save raw input data. 
+        self.inputData.save_input( filePath= self.setPath )
 
+        # Estimation properties. 
+        setProperties = self.inputData.get_set()
+
+        # Extracts variable parameter and values. 
+        self.parameter = setProperties[ 'parameter' ]
+        self.paramVals = setProperties[ 'param_values' ]
+
+        # Load spice kernels. Necessary for any run. 
+        spice.load_standard_kernels()
+
+    ### Folder creation and methods. 
     def make_day_folder( self ):
         '''Creates a folder for the current date if one does not exist.'''
 
@@ -109,6 +161,9 @@ class runSet ():
             path (str): String. Path to create folder in. 
             prefix (str): String. Prefix of folder. Should be 'set_' or 'run_.
             number (int): Integer. Number of folder.
+        
+        Returns
+            String with directory of folder, including / at the end. 
         '''
         # Folder path. 
         outPath = path + prefix + f'{number}/'
@@ -117,162 +172,6 @@ class runSet ():
 
         return outPath
 
-    def make_spacecraft( self ):
-
-        # Empty list of spacecraft objects. 
-        self.scList = []
-
-        # Get spacecraft info.
-        scProperties = self.inputData.get_spacecraft()
-
-        # Iterate through list and create spacecraft. 
-        for sc in scProperties:
-            self.scList.append( 
-                spacecraft(
-                    name= sc[ 'name' ],
-                    mass= sc[ 'mass' ],
-                    keplerianElems= sc[ 'init_kep_state' ]
-                )
-            )
-
-    def make_ground_stations( self ) -> None: 
-        # Empty list of ground station objects.
-        self.gsList = []
-
-        # Get ground station info.
-        gsProperties = self.inputData.get_ground_stations()
-
-        # Iterate and create. 
-        for gs in gsProperties:
-            self.gsList.append( 
-                groundStation(
-                    name= gs[ 'name' ],
-                    parentBody= gs[ 'parent' ],
-                    position= gs[ 'position' ]
-                )
-            )
-        
-    def make_observations( self ) -> None: 
-
-        # Empty list of observations objects. 
-        self.obsList = []
-
-        # Get observations info. 
-        obsProperties, obsMargin = self.inputData.get_observations()
-
-        for obs in obsProperties:
-            match obs[ 'type' ]:
-                case 'one_way_dopp':
-                    self.obsList.append(
-                        oneWayDopplerObservationsClass(
-                            environmentReal= self.envReal,
-                            linkGroups= obs[ 'link_ends' ],
-                            intervals= obs[ 'interval' ],
-                            noiseSigma= obs[ 'noise_s' ],
-                            weightSigma= obs[ 'weight_s' ],
-                            countTime= obs[ 'count_time' ],
-                            epochMargin= obsMargin,
-                            name= obs[ 'name' ]
-                        )
-                    )
-                case _:
-                    raise ValueError(
-                        f"Observation type not recognized: {obs[' type' ]}\n"
-                        f"Should be:{OBSTYPES}"
-                    )
-
-    def make_environments( self ) -> None: 
-        # Get epoch properties.
-        estimationProperties = self.inputData.get_estimation()
-
-        # 
-        endEpoch = estimationProperties[ 'start_epoch' ] + estimationProperties[ 'total_len_s' ]
-        # Get environment properties.
-        centralBody, envPropertiesReal, envPropertiesRef = self.inputData.get_environment()
-
-        # Check central body. 
-        match centralBody:
-            case "Moon":
-                self.envReal = moonEnvironment(
-                    level= envPropertiesReal[ 'real_level' ],
-                    harmonicsMaxDegree= envPropertiesReal[ 'real_degree' ],
-                    simStartEpoch= estimationProperties[ 'start_epoch' ],
-                    simEndEpoch= endEpoch,
-                    timeStep= envPropertiesReal[ 'real_step' ],
-                    arcLength= envPropertiesReal[ 'real_arc_len' ],
-
-                    spacecrafts= self.scList,
-                    groundStations= self.gsList,
-
-                    skipArcCheck= True
-                )
-                self.envRef = moonEnvironment(
-                    level= envPropertiesRef[ 'ref_level' ],
-                    harmonicsMaxDegree= envPropertiesRef[ 'ref_degree' ],
-                    simStartEpoch= estimationProperties[ 'start_epoch' ],
-                    simEndEpoch= endEpoch,
-                    timeStep= envPropertiesRef[ 'ref_step' ],
-                    arcLength= envPropertiesRef[ 'ref_arc_len' ],
-
-                    spacecrafts= self.scList,
-                    groundStations= self.gsList,
-
-                    skipArcCheck= True
-                )
-            case "Mars": print("!! STILL NEEDS IMPLEMENTING !!")
-            case _: 
-                raise ValueError(
-                    f"Given input central body invalid: {centralBody}.\n"
-                    f"Available: {CENTBODIES}"
-                )
-
-    def make_estimator( self ) -> None: 
-
-        # Loads input data.
-        estProperties = self.inputData.get_estimation()
-
-        # Extracts variable parameter and values. 
-        self.parameter = estProperties[ 'parameter' ]
-        self.paramVals = estProperties[ 'param_values' ]
-
-        # Creates estimator object. 
-        self.estimator = estimatorClass(
-            environmentReal= self.envReal,
-            environmentReference= self.envRef,
-
-            degreeReference= self.envRef.harmonicsMaxDegree,
-            degreeEstimated= estProperties[ 'est_degree' ]
-        )
-
-    
-
-    def set_dependent_variables( 
-        self,
-        mainSpacecraftName: str= '',
-        centralBodyName: str= '',
-        extraVariables: list[ dependent_variable.SingleDependentVariableSaveSettings ]= [] ):
-        '''Creates list of dependent variables. By default only adds latitude
-        and longitude on the central body of the run. Additional variables must
-        be fully defined according to tudatpy.dynamics.propagation_setup.dependent_variables.
-        
-        Args:
-            mainSpacecraftName (str): Name of spacecraft to measure lat/lon of.
-            centralBodyName (str): Name of central body.
-            extraVariables (list[SingleDependentVariableSaveSettings]): List of additional dependent variable settings. 
-        '''
-        # Dependent variables list.
-        self.dependentVariables = [
-            dependent_variable.latitude(
-                body= mainSpacecraftName,
-                central_body= centralBodyName
-            ),
-            dependent_variable.longitude(
-                body= mainSpacecraftName,
-                central_body= centralBodyName
-            )
-        ]
-        if extraVariables: self.dependentVariables += extraVariables
-   
     def get_highest_folder( 
         self,
         path: str,
@@ -296,52 +195,541 @@ class runSet ():
         # Returns highest. 
         return max(  numberedFiles, default= 0  )
 
-    def save_set_info(
-            self,
-            misc: str= (''),
-            setInfoFilename: str= SETINFO
+    ### Make necessary estimation objects. 
+    def make_spacecraft( 
+            self, 
+            varying: bool= False,
+            varyingSC: list[ str ] | None = None,
+            varyingParameter: str | None = '', 
+            value: float= 0.0 
         ) -> None:
-            '''Writes description of set. Parameters and outcome of each run.
-            
-            Args:
-                misc (list[str]): OPTIONAL. Additional information.
-                setInfoFilename (str): String. Info file name. Defaults to 'set_info.txt
-            ''' 
-            # Description of set. 
-            setDescription = (
-                ' ==================== SET DESCRIPTION ====================\n'
-                f' Set iterates through {[ *self.setParamsList[0].keys() ]}\n'
-                ' === OUTCOMES: ===\n'
+        ''' Creates a list of spacecraftClass objects and assigns them to a 
+        class attribute. If given True for the 'varying' input, it uses the 
+        argument 'value' for the assigned 'varyingParameter' as given in the 
+        template input file.
+
+        The spacecraft properties are read from the input data
+        (self.inputData.get_spacecraft()). Spacecraft with a leader are set to
+        keep the distance 'leader_dist' from the co-orbiting spacecraft.
+
+        Args:  
+            varying (bool): If True, replaces 'varyingParameter' with 'value'
+                for the spacecraft named in 'varyingSC'. Defaults to False.
+            varyingSC (list[str] | None): Names of the spacecraft whose
+                parameter is varied. Only used if varying is True. Defaults
+                to None (no spacecraft).
+            varyingParameter (str): Key of the parameter to vary. Either a key
+                of 'init_kep_state' (e.g. 'semi_major_axis') or a top-level
+                spacecraft key (e.g. 'mass'). Defaults to ''.
+            value (float): New value for 'varyingParameter'. Defaults to 0.0.
+
+        Returns:
+            None. The spacecraft are stored in self.scList, in input file order.
+
+        Example:
+            Vary the mass of one spacecraft:
+
+            >>> setup.make_spacecraft( varying= True, varyingSC= [ 'rociA' ],
+            ...                        varyingParameter= 'mass', value= 120.0 )
+            >>> [ sc.name for sc in setup.scList ]
+            ['rociA', 'rociB']
+        '''
+
+        # Empty list of spacecraft objects. 
+        self.scList = []
+
+        # Get spacecraft info.
+        scProperties = self.inputData.get_spacecraft()
+        
+
+        # Iterate through list and create spacecraft. 
+        for scProp in scProperties:
+            if varying and scProp[ 'name' ] in varyingSC:
+                # Checks if parameter is initial keplerian state value. 
+                if varyingParameter in scProp[ 'init_kep_state' ].keys():
+                    scProp[ 'init_kep_state' ][ varyingParameter ] = value
+                else: scProp[ varyingParameter ] = value
+
+            sc =  spacecraft(
+                    name= scProp[ 'name' ],
+                    mass= scProp[ 'mass' ],
+                    keplerianElems= scProp[ 'init_kep_state' ]
+                )
+            # If follower, sets required distance from co-orbiting. 
+            if scProp[ 'leader' ]: sc.set_distance_from_co_orbiting(
+                distance= scProp[ 'leader_dist' ]
             )
+            self.scList.append( sc )
 
-            # Iterates through run outcomes and list. Assumes same arrangement.
-            with open( self.setPath + setInfoFilename, "w" ) as file:
-                # Write description. 
-                for line in setDescription.splitlines():
-                    file.write( f"#{line}\n")
-                # Write run parameters and outcome. 
-                for i, parameterDicts in enumerate( self.setParamsList ):
-                    # If large run duration gives info in hours. 
-                    if self.runDuration[i]/60 > 120: 
-                        duration = self.runDuration[i] / 60**2
-                        units = 'hrs'
-                    else: 
-                        duration = self.runDuration[i] / 60
-                        units = 'mins'
+    def make_ground_stations( self ) -> None:
+        ''' Creates a list of groundStation objects and assigns them to a
+        class attribute.
 
-                    # Writes info. 
-                    file.write( 
-                        f'# - RUN {i + 1}\n'
-                        f'# Parameters: {[ *parameterDicts.values() ]}\n'
-                        f'# Outcome: {self.runOutcome[i]}\n'
-                        f'# Duration: {duration} {units}')
-                    
-                # Write miscellaneous additions. 
-                if misc: 
-                    assert misc is list[ str ]
-                    for line in misc.splitlines():
-                        file.write(f'# {line}\n')
- 
+        The ground station properties are read from the input data
+        (self.inputData.get_ground_stations()). Each station is defined by its
+        'name', its 'parent' body and its Cartesian 'position' on that body.
+
+        Args:
+            None.
+
+        Returns:
+            None. The ground stations are stored in self.gsList, in input file
+            order.
+
+        Example:
+            Create the ground stations from the input file:
+
+            >>> setup.make_ground_stations()
+            >>> [ gs.name for gs in setup.gsList ]
+            ['graz']
+        '''
+
+        # Empty list of ground station objects.
+        self.gsList = []
+
+        # Get ground station info.
+        gsProperties = self.inputData.get_ground_stations()
+
+        # Iterate and create. 
+        for gs in gsProperties:
+            self.gsList.append( 
+                groundStation(
+                    name= gs[ 'name' ],
+                    parentBody= gs[ 'parent' ],
+                    position= gs[ 'position' ]
+                )
+            )
+        
+    def make_observations( 
+            self,
+            varying: bool= False,
+            varyingParameter: dict | None= None,
+            value: float | None= None,
+        ) -> None:
+        ''' Creates a list of observation objects and assigns them to a class
+        attribute. If given True for the 'varying' input, it uses the argument
+        'value' for the assigned 'varyingParameter' as given in the template
+        input file.
+
+        The observation properties and the epoch margin are read from the
+        input data (self.inputData.get_observations()). The observations are
+        linked to the real environment, spacecraft and ground stations. The
+        make_spacecraft, make_ground_stations and make_environments methods
+        must be called first.
+
+        Args:
+            varying (bool): If True, replaces 'varyingParameter' with 'value'
+                for the observation named 'varyingObs'. Defaults to False.
+            varyingParameter (dict | None): Nested dictionary containing the 
+                name of the observation, and the respective parameter within 
+                that observation that is being varied.
+        Returns:
+            None. The observations are stored in self.obsList, in input file
+            order.
+
+        Raises:
+            ValueError: If an observation 'type' is not in OBSTYPES.
+
+        Example:
+            Change the observation interval of one observation:
+
+            >>> setup.make_observations( varying= True, varyingObs= 'sst_1',
+            ...                          varyingParameter= 'interval',
+            ...                          value= 10.0 )
+            >>> [ obs.name for obs in setup.obsList ]
+            ['sst_1', 'sst_2', 'dsn_1', 'dsn_2']
+        '''
+
+        # Empty list of observations objects.
+        self.obsList = []
+
+        # Get observations info. 
+        obsProperties, obsMargin = self.inputData.get_observations()
+
+        # Creates list of all bodies. 
+        allBodies = []
+        allBodies.extend( self.scList ); allBodies.extend( self.gsList )
+
+        # Sweeps through individual observations. 
+        for obs in obsProperties:
+            # Applies value if matching observation name.
+            # NOTE: Assumes same value is applied to all parameters. 
+            if varying:
+                assert( varyingParameter is not None )
+                # Varying parameter keys will be names of observation.
+                if obs[ 'name' ] in varyingParameter.keys():
+                    # Matches the desired parameter. 
+                    obs[ varyingParameter[ obs['name'] ] ] = value
+
+            # Matches observation links with available bodies.
+            linkGroup = match_name_body( 
+                names= obs[ 'link_ends' ], 
+                bodies= allBodies
+            ) 
+
+            match obs[ 'type' ]:
+                case 'one_way_dopp':
+                    obsObject = oneWayDopplerObservationsClass(
+                            environmentReal= self.envReal,
+                            linkGroups= [linkGroup],
+                            intervals= obs[ 'interval' ],
+                            noiseSigma= obs[ 'noise_s' ],
+                            weightSigma= obs[ 'weight_s' ],
+                            countTime= obs[ 'count_time' ],
+                            epochMargin= obsMargin,
+                            name= obs[ 'name' ]
+                    )
+                    obsObject.initial_setup()
+                case _:
+                    raise ValueError(
+                        f"Observation type not recognized: {obs[' type' ]}\n"
+                        f"Should be:{OBSTYPES}"
+                    )
+            self.obsList.append( obsObject )
+
+    def make_environments( 
+        self,
+        varying: bool= False,
+        varyingParameter: str | None = None,
+        varyingEnv: str | None = None,
+        value: float | None = None
+        ) -> None:
+        ''' Creates the real and reference environment objects and assigns
+        them to class attributes. If given True for the 'varying' input, it
+        uses the argument 'value' for the assigned 'varyingParameter' of the
+        environment 'varyingEnv', as given in the template input file.
+
+        The environment properties are read from the input data
+        (self.inputData.get_environment()), and the simulation start and end
+        epochs from the estimation properties
+        (self.inputData.get_estimation()). Both environments include the
+        spacecraft and ground stations, so make_spacecraft() and
+        make_ground_stations() must be called first.
+
+        Args:
+            varying (bool): If True, replaces 'varyingParameter' with 'value'
+                in the environment 'varyingEnv'. Defaults to False.
+            varyingParameter (str | None): Key of the environment parameter to
+                vary (e.g. 'step', 'degree'). Only used if varying is True.
+                Defaults to None.
+            varyingEnv (str | None): Environment whose parameter is varied.
+                Either 'real_env' or 'ref_env'. Only used if varying is True.
+                Defaults to None (no environment).
+            value (float | None): New value for 'varyingParameter'. Only used
+                if varying is True. Defaults to None.
+
+        Returns:
+            None. The environments are stored in self.envReal and
+            self.envRef.
+
+        Raises:
+            ValueError: If the central body is not in CENTBODIES.
+
+        Example:
+            Use a larger time step for the reference environment:
+
+            >>> setup.make_environments( varying= True,
+            ...                          varyingParameter= 'step',
+            ...                          varyingEnv= 'ref_env', value= 120.0 )
+            >>> setup.envRef.timeStep
+            120.0
+        '''
+
+        # Get epoch properties.
+        estimationProperties = self.inputData.get_estimation()
+
+        # Get environment properties.
+        centralBody, envProperties = self.inputData.get_environment()
+
+        # Alters property if varying parameter. 
+        if varying: envProperties[ varyingEnv ][ varyingParameter ] = value
+
+        endEpoch = estimationProperties[ 'start_epoch' ] + estimationProperties[ 'total_len_s' ]
+
+        # Check central body and match environment creation. 
+        match centralBody:
+            case "Moon":
+                self.envReal = moonEnvironment(
+                    level= envProperties[ 'real_env' ][ 'level' ],
+                    harmonicsMaxDegree= envProperties[ 'real_env' ][ 'degree' ],
+                    simStartEpoch= estimationProperties[ 'start_epoch' ],
+                    simEndEpoch= endEpoch,
+                    timeStep= envProperties[ 'real_env' ][ 'step' ],
+                    arcLength= envProperties[ 'real_env' ][ 'arc_len' ],
+
+                    spacecrafts= self.scList,
+                    groundStations= self.gsList,
+
+                    skipArcCheck= True
+                )
+                self.envRef = moonEnvironment(
+                    level= envProperties[ 'ref_env' ][ 'level' ],
+                    harmonicsMaxDegree= envProperties[ 'ref_env' ][ 'degree' ],
+                    simStartEpoch= estimationProperties[ 'start_epoch' ],
+                    simEndEpoch= endEpoch,
+                    timeStep= envProperties[ 'ref_env' ][ 'step' ],
+                    arcLength= envProperties[ 'ref_env' ][ 'arc_len' ],
+
+                    spacecrafts= self.scList,
+                    groundStations= self.gsList,
+
+                    skipArcCheck= True
+                )
+            case "Mars": print("!! STILL NEEDS IMPLEMENTING !!")
+            case _: 
+                raise ValueError(
+                    f"Given input central body invalid: {centralBody}.\n"
+                    f"Available: {CENTBODIES}"
+                )
+
+    def make_estimator( 
+        self,
+        varying: bool= False,
+        parameter: str | None = None,
+        value: int | float | None = None ) -> None:
+        ''' Creates an estimatorClass object and assigns it to a class
+        attribute. If given True for the 'varying' input, it uses the argument
+        'value' for the assigned 'parameter' as given in the template input
+        file.
+
+        The estimation properties are read from the input data
+        (self.inputData.get_estimation()). The estimator uses the real and
+        reference environments, so make_environments() must be called first.
+
+        Args:
+            varying (bool): If True, replaces 'parameter' with 'value' in the
+                estimation properties. Defaults to False.
+            parameter (str | None): Key of the estimation parameter to vary.
+                Either 'est_degree', 'max_iters' or 'max_resid'. Only used if
+                varying is True. Defaults to None.
+            value (int | float | None): New value for 'parameter'. An int for
+                'est_degree' and 'max_iters', a float for 'max_resid'. Only
+                used if varying is True. Defaults to None.
+
+        Returns:
+            None. The estimator is stored in self.estimator.
+
+        Example:
+            Limit the estimation to 3 iterations:
+
+            >>> setup.make_estimator( varying= True, parameter= 'max_iters',
+            ...                       value= 3 )
+            >>> setup.estimator.maximumIterations
+            3
+        '''
+
+        # Loads input data.
+        estProperties = self.inputData.get_estimation()
+
+        if varying: 
+            estProperties[ parameter ] = value
+        
+        # Creates estimator object. 
+        self.estimator = estimatorClass(
+            environmentReal= self.envReal,
+            environmentReference= self.envRef,
+
+            degreeEstimated= estProperties[ 'est_degree' ],
+
+            maximumIterations= estProperties[ 'max_iters' ],
+            maximumResidual= estProperties[ 'max_resid' ]
+        )
+
+        # Apply initial state offset. 
+        self.estimator.set_initial_state_offset(
+            initialStateOffset= estProperties[ 'state_offset' ]
+        )
+
+    # Save set information and outcomes. 
+    # TODO: Might be deprecated. 
+    def save_set_info(
+                self,
+                misc: str= (''),
+                setInfoFilename: str= SETINFO
+            ) -> None:
+                '''Writes description of set. Parameters and outcome of each run.
+                
+                Args:
+                    misc (list[str]): OPTIONAL. Additional information.
+                    setInfoFilename (str): String. Info file name. Defaults to 'set_info.txt
+                ''' 
+
+                # Iterates through run outcomes and list. Assumes same arrangement.
+                with open( self.setPath + setInfoFilename, "w" ) as file:
+                    file.write( "# ==================== SET OUTCOMES ====================\n")
+                    # Write run parameters and outcome. 
+                    for i, values in enumerate( self.paramVals ):
+                        # If large run duration gives info in hours. 
+                        if self.runDuration[i]/60 > 120: 
+                            duration = self.runDuration[i] / 60**2
+                            units = 'hrs'
+                        else: 
+                            duration = self.runDuration[i] / 60
+                            units = 'mins'
+
+                        # Writes info. 
+                        file.write( 
+                            f'# - RUN {i + 1}\n'
+                            f'# Parameters: {values}\n'
+                            f'# Outcome: {self.runOutcome[i]}\n'
+                            f'# Duration: {duration} {units}')
+                        
+                    # Write miscellaneous additions. 
+                    if misc: 
+                        assert misc is list[ str ]
+                        for line in misc.splitlines():
+                            file.write(f'# {line}\n')
+
+    def run_set( self ): 
+
+        # Selects run type depending on varying parameter. 
+        match self.parameter[0]:
+            case 'est_properties': 
+                print( 'Estimation properties sweep started...' )
+                self.estimation_sweep()
+            case 'env_properties': 
+                print( 'Environment properties sweep started...' )
+                #self.run_env_sweep()
+            case 'sc_properties': 
+                print( 'Spacecraft properties sweep started...' )
+                #self.run_spacecraft_sweep()
+            case 'gs_properties': 
+                print( 'Ground station properties sweep started...' )
+                pass
+            case 'obs_properties': 
+                print( 'Observation properties sweep started...' )
+                self.observation_sweep()
+
+    def estimation_sweep( self ):
+
+        # Creates common elements. 
+        self.make_spacecraft()
+        self.make_ground_stations()
+        self.make_environments()
+        self.make_observations()
+
+        # Reality propagation and observations are also common elements. 
+        self.run_reality( save= False )
+        self.run_observations( save= False ) 
+
+        i = 0
+        for value in self.paramVals:
+            # Progress report. 
+            print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
+            i += 1
+
+            # Create run folder.
+            self.runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
+                                                number= self.runNum + 1)
+            # Save real propagation and observations. 
+            self.save_propagation()
+            self.save_observations()
+
+            # Start counting time. 
+            startTime = time.process_time()
+
+            # Catch exceptions to run attempts.
+            try:
+                # Create specific estimator. 
+                self.make_estimator(
+                    varying= True,
+                    parameter= self.parameter[1],
+                    value= value
+                )
+
+                self.run_estimation()
+                self.run_analysis()
+
+                # Saves run as success.
+                self.runOutcome.append( 1 )
+                # End counting and save. 
+                self.runDuration.append( time.process_time() - startTime )
+
+                self.runNum += 1
+
+            except Exception:
+
+                crashFile = f'crash_log_{self.runNum+1}.txt'
+
+                exceptionFile = self.setPath + crashFile
+                # Crash log. 
+                with open( exceptionFile, 'w' ) as file:
+                    file.write(f'Run failed at {datetime.now():%Y-%m-%d %H:%M:%S}\n') 
+                    traceback.print_exc( file= file )
+
+                print( f"Run failed. See {crashFile}.")
+                # Saves run as failed.
+                self.runOutcome.append( 0 )
+                # End counting and save. 
+                self.runDuration.append( time.process_time() - startTime )
+
+                # Increase run number. 
+                self.runNum += 1
+
+                continue
+
+        # Save set info.
+        self.save_set_info()
+
+    def set_dependent_variables( 
+        self,
+        mainSpacecraftName: str,
+        centralBodyName: str,
+        extraVariables: list[ dependent_variable.SingleDependentVariableSaveSettings ] | None= None ):
+        '''Creates list of dependent variables. By default only adds latitude
+        and longitude on the central body of the run. Additional variables must
+        be fully defined according to tudatpy.dynamics.propagation_setup.dependent_variables.
+        
+        Args:
+            mainSpacecraftName (str): Name of spacecraft to measure lat/lon of.
+            centralBodyName (str): Name of central body.
+            extraVariables (list[SingleDependentVariableSaveSettings]): List of additional dependent variable settings. 
+        '''
+        # Dependent variables list.
+        self.dependentVariables = [
+            dependent_variable.latitude(
+                body= mainSpacecraftName,
+                central_body= centralBodyName
+            ),
+            dependent_variable.longitude(
+                body= mainSpacecraftName,
+                central_body= centralBodyName
+            )
+        ]
+        if extraVariables: self.dependentVariables += extraVariables
+
+
+    def observation_sweep( self ):
+
+        # Make common elements. 
+        self.make_spacecraft()
+        self.make_ground_stations()
+        self.make_environments()
+        self.make_estimator()
+
+        # Run common reality.
+        self.run_reality()
+
+        for value in self.paramVals:
+            # Create run folder.
+            self.runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
+                                             number= self.runNum + 1)
+
+            # Start counting time. 
+            startTime = time.process_time()
+
+            # Make unique observations and estimation objects.
+            self.make_observations( 
+                varying= True, 
+                varyingObs= self.parameter[1],
+                varyingParameter= self.parameter[2],
+                value= value )
+            
+            self.run_observations()
+            self.run_estimation()
+
+        
+    # TODO: Might be deprecated with use of input yaml. 
     def save_run_info(
         self,
         runInfoFilename: str= RUNINFO,
@@ -395,113 +783,97 @@ class runSet ():
                 for line in misc.splitlines():
                     file.write(f'# {line}\n')
 
-    def run_reality( self ): 
+    def run_reality( self, save: bool= True ):
+        ''' Propagates the real environment and saves its states and gravity
+        field to the set directory. The real spherical harmonics model is
+        assigned to a class attribute.
 
-        # Saves relevant info into dict. 
-        self.runInfo['startEpoch']= float( self.estimator.environmentReal.simStartEpoch ) 
-        self.runInfo['startDate']= convert_to_date( self.runInfo['startEpoch'] )
-        self.runInfo['endEpoch']= float( self.estimator.environmentReal.simEndEpoch )
-        self.runInfo['endDate']= convert_to_date( self.runInfo['endEpoch'] )
-        self.runInfo['arcLength']= self.estimator.environmentReal.arcLength
-        self.runInfo['environmentReal']= \
-            f'{self.estimator.environmentReal.frameOriginBody} - {self.estimator.environmentReal.level}'
-        self.runInfo['degreeReal'] = self.estimator.environmentReal.harmonicsMaxDegree
+        If no dependent variables have been set yet, latitude and longitude of
+        the first spacecraft (self.scList[0]) over the real environment's
+        frame origin body are used, for observation coverage analysis. The
+        real environment must already exist, so make_spacecraft(),
+        make_ground_stations() and make_environments() must be called first.
 
-        # Propagate reality.  
-        self.estimator.propagate_reality(
-            dependentVariables= self.dependentVariables
+        Args:
+            None.
+
+        Returns:
+            None. The outputs are:
+                - self.harmonicsReal: shModelClass of the real environment.
+                - self.setPath + REALSTATESFILE: propagated real states.
+                - self.setPath + REALMAPFILE: gravity anomaly map of the real
+                  harmonics.
+
+        Example:
+            Propagate the reality of a set:
+
+            >>> runSet.make_spacecraft()
+            >>> runSet.make_ground_stations()
+            >>> runSet.make_environments()
+            >>> runSet.run_reality()
+        '''
+
+        # TODO: Make this an input value as well. For now standard dependent
+        # variables are latitude and longitude for observation coverage analysis. 
+        if not hasattr( self, 'dependentVariables' ):
+            self.set_dependent_variables(
+                mainSpacecraftName= self.scList[0].name,
+                centralBodyName= self.envReal.frameOriginBody
+            )
+
+        # Make propagation settings.   
+        self.envReal.make_propagation_settings(
+            dependentVariables= self.dependentVariables,
+            keepEnvironment= True
         )
-        # Saves reality propagation to overall run directory. 
-        self.estimator.save_real_propagation(
-            fileDir= self.setPath,
-            fileName= REALSTATESFILE
-        )
+
+        # Propagates reality. 
+        self.envReal.propagate()
+        
         # Creates shModelClass from reference harmonics.
         self.harmonicsReal = shModelClass.make_from_environment(
-            environment= self.estimator.environmentReal
+            environment= self.envReal
         )
-        # Convert to pysh harmonics and save. 
-        pyshReal = shPyshClass.from_shModelClass( self.harmonicsReal )
-        pyshReal.plot_gravity_anomaly( 
-            title= "Real Gravity Anomaly", show= False, save= True, 
-            fileDir= self.setPath, fileName= REALMAPFILE 
-        )
+         
+        if save: self.save_propagation() 
 
-    def run_observations( 
-        self, 
-        observationClasses: list[ observationsClass ],
-        observationDict: dict 
-        ):
+    def run_observations( self, save: bool= True ):
         
-        for observation in observationClasses: 
+        for observation in self.obsList: 
             # Initializes observations objects 
             observation.initial_setup()
 
-            # Sets noise of observations. 
-            if observationDict[ observation.name ] > 0:
-                observation.set_noise_sigma( noiseSigma= observationDict[ 
-                    observation.name ] 
+        # Merges observations into a single object. 
+        self.obsMerged = merge_observations(
+            observationList= self.obsList
+        )
+
+        # NOTE:: Applies to estimator, not used in observations. 
+        # Applies weighing factor to observations. 
+        for observation in self.obsList:
+            if observation.weightSigma > 0.0:
+                # Sets weight from attribute.
+                self.obsCollection.set_constant_weight(
+                    weight= 1 / ( observation.weightSigma ** 2 ),
+                    observation_parser= observation_parser(
+                        link_ends= observation.linkEndIds
+                    )
                 )
 
-            # Saves observation characteristics. 
-            self.runInfo['observParameters'].append( [
-                observation.name, [
-                    observation.intervals[0],
-                    observation.noiseSigma 
-                    ]
-                ] 
-            )
+        # Simulates observations and saves observation collection. 
+        self.obsCollection = self.obsMerged.simulate_observation()
 
-        # Create observation collection. 
-        self.estimator.make_observations(
-            observationsList= observationClasses,
-            weighObservations= True
-        )
-
-        # Save observation values. 
-        self.estimator.save_observations(
-            fileDir= self.runPath,
-            fileName= OBSERVATIONSFILE
-        )
-
-    def run_estimation( 
-        self, 
-        initialStateOffset: NDArray= np.zeros(6),
-        maxIterations: int= 10,
-        minResidualChange: float= 0.0,
-        estimationDegree: int= 10,
-        ): 
-
-        # Save estimation degree.
-        self.estimatedDegree = estimationDegree
-
-        # Save relevant information.
-        self.runInfo['stateOffset']     = initialStateOffset
-        self.runInfo['maxIters']        = maxIterations
-        self.runInfo['convergenceLimit']= minResidualChange
-        self.runInfo['environmentReference'] = \
-            f'{self.estimator.environmentReference.frameOriginBody} - {self.estimator.environmentReference.level}'
-        self.runInfo['degreeReference'] = self.estimator.environmentReference.harmonicsMaxDegree
-        self.runInfo['degreeEstimated'] = estimationDegree
-
-        # For the time being these match through all environments but might be
-        # a good idea to change that.
-        self.runInfo['integMethod'] = 'rk_78_fixed_step'
-        self.runInfo['integStep']   = self.estimator.environmentReal.timeStep
-
-        # Apply initial state offset. 
-        self.estimator.set_initial_state_offset(
-            initialStateOffset= initialStateOffset
-        )
+        if save: self.save_observations()
+            
+    def run_estimation( self, printOutput: bool= False ): 
 
         # Estimate 
-        # TODO: Make printEstimationOutput Arg an input in the overall run. 
+        # TODO: Make printEstimationOutput an input for the set / run. 
         self.estimator.make_estimation(
-            maximumIterations= maxIterations,
-            printEstimationOutput= True,
-            estimationDegree= estimationDegree,
-
-            covarianceAnalysis= True
+            observationModelSettings= self.obsMerged.observationModelSettings,
+            observationCollection= self.obsCollection,
+            covarianceAnalysis= True,
+            printEstimationOutput= printOutput
         )
         self.harmonicsEstimated = shModelClass.make_from_estimate(
             estimator= self.estimator
@@ -554,11 +926,35 @@ class runSet ():
         analysis.load_propagation( realStatesPath= self.setPath + REALSTATESFILE,
                                    multiArc= multiArc )
         analysis.plot_observation_density( title= "Observation Density", 
-            degreeSlice= self.estimatedDegree + 20, save= True)
+            degreeSlice= self.estimator.harmonicsDegreeEstimated + 20, save= True)
         analysis.load_correlation( corrFileName= CORRMATXFILE )
         analysis.plot_correlation( title= 'Correlation Matrix', save= True )
+
+    ### Saving methods for simulation results.
+    def save_propagation( self ):
+
+        # Saves reality propagation to overall run directory. 
+        self.envReal.save_propagation(
+            fileDir= self.setPath,
+            fileName= REALSTATESFILE
+        )
+        # Convert to pysh harmonics and save.
+        pyshReal = shPyshClass.from_shModelClass( self.harmonicsReal )
+        pyshReal.plot_gravity_anomaly( 
+            title= "Real Gravity Anomaly", show= False, save= True, 
+            fileDir= self.setPath, fileName= REALMAPFILE 
+        )
+
+    def save_observations( self ):
+        # Save observation values. 
+        self.obsMerged.save_observations(
+            fileDir= self.runPath,
+            fileName= OBSERVATIONSFILE
+        )
+
+    def save_estimation_results( self ): pass 
  
-    def run_set( 
+    """ def run_set( 
             self, 
             runPrefix: str= RUNPREFIX, 
             setPrefix: str= SETPREFIX,
@@ -615,13 +1011,13 @@ class runSet ():
                     continue
 
             # Save set info.
-            self.save_set_info()
+            self.save_set_info() """
         
     def run_common( self, **kwargs ): pass # Specific to children classes.
 
     def run_single( self, parameters, **kwargs ): pass # Specific to children classes. 
 
-
+""" 
 class noiseSet ( runSet ):
     
     def __init__(
@@ -672,7 +1068,7 @@ class noiseSet ( runSet ):
 
         self.run_estimation( initialStateOffset= initialStateOffset,
                              maxIterations= maxIterations,
-                             estimationDegree= estimatedDegree )
+                             estimationDegree= self.estimatedDegree )
 
         self.run_analysis( fullCorrMatx= 0 )
 
@@ -733,3 +1129,4 @@ class simTimeSet ( runSet ):
 
 class degreeSet ( runSet ): pass
 
+ """

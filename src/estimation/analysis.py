@@ -18,7 +18,7 @@ from tudatpy.util import result2array
 ### File paths. 
 # Run paths. 
 SETPREFIX       = "set_"
-SETINFO         = 'set_info.txt'
+SETINFO         = 'outcomes.txt'
 RUNPREFIX       = "run_"
 RUNINFO         = 'run_info.txt'
 
@@ -225,19 +225,33 @@ class analysisLibrary():
         self.lats = np.empty(0)
         self.lons = np.empty(0)
 
-    def load_propagation( self, realStatesPath: str ) -> None:
+    def load_propagation( self, realStatesPath: str, multiArc: bool= False ) -> None:
 
         propagationPath = realStatesPath
-        simulationResults = MultiArcSimulationResults.load_from_binary( # type: ignore
+
+        # Check if multi-arc propagation. 
+        # TODO: Should be made into a 'read from input file' option. 
+        if multiArc: 
+
+            simulationResults = MultiArcSimulationResults.load_from_binary( # type: ignore
             path= propagationPath ) 
+            singleArcs = simulationResults.single_arc_results
 
-        # Single arc results list.
-        self.singleArcs = simulationResults.single_arc_results
+            for arc in singleArcs:
 
-        # Save relevant values to NDArrays
-        # NOTE: This list should be expanded as necessary. 
-        for arc in self.singleArcs:
-            dependentArr = result2array( arc.dependent_variable_history )
+                dependentArr = result2array( arc.dependent_variable_history )
+                # NOTE: Dependents list should be expanded as necessary. 
+                self.epochs = np.concat( ( self.epochs, dependentArr[ :,0 ] ) )
+                self.lats = np.concat( ( self.lats, np.rad2deg( dependentArr[ :,1 ] ) ) )
+                # Convert longitude results to 0º / 360º range by adding 180
+                self.lons = np.concat( ( self.lons, np.rad2deg( dependentArr[ :,2 ] ) + 180 ) )
+
+        else: 
+
+            simulationResults = SingleArcSimulationResults.load_from_binary( # type: ignore
+                path= propagationPath ) 
+            
+            dependentArr = result2array( simulationResults.dependent_variable_history )
 
             self.epochs = np.concat( ( self.epochs, dependentArr[ :,0 ] ) )
             self.lats = np.concat( ( self.lats, np.rad2deg( dependentArr[ :,1 ] ) ) )

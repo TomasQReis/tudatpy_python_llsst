@@ -1,20 +1,25 @@
+
 ### Tudat imports. 
 from tudatpy import dynamics
 from tudatpy import estimation
 
 from tudatpy.estimation.estimation_analysis import CovarianceAnalysisInput
-from tudatpy.estimation.observations.observations_processing import observation_parser
 
-
+from tudatpy.estimation.observations.observations_processing import \
+    observation_parser
+from tudatpy.estimation.observations import \
+    ObservationCollection
+    
 ### Local imports. 
 from src.environment.environment import environmentClass 
 from src.observations.observation_class import \
-    merge_observations, observationsClass
+    merge_observations, observationsClass, ObservationModelSettings
 from src.estimation.analysis import ANALYSISFILE
 
 ### External imports.
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike
+from typing import Sequence
 
 
 def get_coefficient_index ( degree: int ):
@@ -72,11 +77,10 @@ class estimatorClass ():
         environmentReal: environmentClass,
         environmentReference: environmentClass,
 
-        arcLengthReal: float= 0.0,      # TODO: Generalize
-        arcLengthReference: float= 0.0,
+        degreeEstimated: int= 5,
 
-        harmonicsDegreeReal: int= 5,
-        harmonicsDegreeReference: int= 5
+        maximumIterations: int= 10,
+        maximumResidual: float= 0.0,
     ) -> None:
 
         # Avoids conflicting systemOfBodies between environments. 
@@ -86,12 +90,13 @@ class estimatorClass ():
         self.environmentReal   = environmentReal
         self.environmentReference  = environmentReference
 
-        self.arcLengthReal     = arcLengthReal
-        self.arcLengthReference    = arcLengthReference
- 
-        self.harmonicsDegreeReal = harmonicsDegreeReal
-        self.harmonicsDegreeReference = harmonicsDegreeReference
-        self.harmonicsDegreeEstimated = harmonicsDegreeReference
+        if degreeEstimated <= 2: raise ValueError(
+            f"Estimated degree below minimum: {degreeEstimated} should be > 2."
+        )
+        else: self.harmonicsDegreeEstimated = degreeEstimated
+        
+        self.maxIterations = maximumIterations
+        self.maxResidual = maximumResidual
 
     def propagate_reality ( 
         self,
@@ -116,7 +121,7 @@ class estimatorClass ():
 
     def set_initial_state_offset(
         self,
-        initialStateOffset: NDArray= np.array([0,0,0,0,0,0]),
+        initialStateOffset: ArrayLike= np.zeros(6),
         dependentVariables: list= []
     ) -> None:
         '''Adds an initial state offset to the a priori information. Optionally
@@ -139,16 +144,24 @@ class estimatorClass ():
         
         # Find states at initial arctimes. (Or closest time)
         # NOTE: This will for sure be a source of error if they mismatch!!
-        for arc in range( self.environmentReference.arcNumber ):
-                
-            arcStartEpoch = self.environmentReference.arcEpochs[ arc ]
-            arcStartIndex = ( np.abs( realStates[:,0] - arcStartEpoch )).argmin()
-            arcStartState = realStates[ arcStartIndex, 1: ] + initialStateOffset
+        referenceArcs = self.environmentReference.arcNumber
+        # If reference environment is multi-arc. 
+        if referenceArcs > 1: 
 
-            """ print( realStates[ arcStartIndex, 1: ] )
-            print( arcStartState ) """
+            for arc in range( self.environmentReference.arcNumber ):
+                    
+                arcStartEpoch = self.environmentReference.arcEpochs[ arc ]
+                arcStartIndex = ( np.abs( realStates[:,0] - arcStartEpoch )).argmin()
+                arcStartState = realStates[ arcStartIndex, 1: ] + initialStateOffset
 
-            initialStatesArray = np.vstack( ( initialStatesArray, arcStartState ) )
+                """ print( realStates[ arcStartIndex, 1: ] )
+                print( arcStartState ) """
+
+                initialStatesArray = np.vstack( ( initialStatesArray, arcStartState ) )
+
+        else: 
+            # If reference environment is single-arc
+            initialStatesArray = realStates[ 0, 1: ] + initialStateOffset
         
         ### Estimation environment settings. 
         self.environmentReference.make_propagation_settings(
@@ -190,24 +203,42 @@ class estimatorClass ():
         if weighObservations:
             # Iterates through observation objects 
             for observations in observationsList:
-                if observations.noiseSigma > 0:
+                if observations.weightSigma > 0:
                     # Sets observation weight from class attributes. 
                     self.observationCollection.set_constant_weight(
-                        weight= 1 / (observations.noiseSigma)**2,
+                        weight= 1 / (observations.weightSigma)**2,
                         observation_parser= observation_parser(
-                            link_ends= observations.linkEndsDict
+                            link_ends= observations.linkEndIds
                         )
                     )
             
     def make_estimation ( 
             self,
-            maximumIterations: int= 10,
-            minResidualChange: float = 0.0,
+            observationModelSettings: Sequence[ ObservationModelSettings ],
+            observationCollection: ObservationCollection,
             printEstimationOutput: bool= True,
-            estimationDegree: int= 0,
-
-            covarianceAnalysis: bool= False
+            covarianceAnalysis: bool= False,
     ):
+        ''' Sets up and runs the parameter estimation on the reference
+        environment, using the stored observation collection.
+
+        Estimated parameters are the spacecraft initial states and the
+        central body spherical harmonic coefficients (C from degree 2 and
+        order 0, S from degree 2 and order 1, up to the estimated degree).
+        Besides the initial states, only spherical harmonic coefficients are
+        currently estimated. If the estimated degree is larger than the
+        reference degree, the reference degree is used.
+
+        Args:
+            printEstimationOutput (bool): If True, prints estimation progress
+                and condition number warnings. Defaults to True.
+            covarianceAnalysis (bool): If True, also runs a covariance
+                analysis. Defaults to False.
+
+        Returns:
+            None. Results are stored in self.estimationOutput and, if
+            covarianceAnalysis is True, in self.covarianceOutput.
+        '''
 
         ### Estimation parameters.
         # Initial state. 
@@ -217,29 +248,28 @@ class estimatorClass ():
         )
 
         # Uses input max degree if passed.
-        if estimationDegree: 
+        if self.harmonicsDegreeEstimated: 
             # Checks that input degree is not higher than available in environment. 
-            if estimationDegree > self.harmonicsDegreeReference:
-                print("WARNING!: Input max degree larger than environment.\n"\
-                "Using environment degree instead...")
-                maximumDegreeOrder = self.harmonicsDegreeReference
+            if self.harmonicsDegreeEstimated > self.environmentReference.harmonicsMaxDegree:
+                print("WARNING!: Requested degree larger than reference.\n"\
+                "Using reference degree instead...")
+                estimatedDegreeOrder = self.environmentReference.harmonicsMaxDegree
             else: 
-                maximumDegreeOrder = estimationDegree
-                self.harmonicsDegreeEstimated = estimationDegree
-        else: maximumDegreeOrder = self.harmonicsDegreeReference
+                estimatedDegreeOrder = self.harmonicsDegreeEstimated
+        
 
         # Harmonic coefficients. 
         estimationParameters.append( dynamics.parameters_setup.spherical_harmonics_c_coefficients (
             body= self.environmentReference.frameOriginBody,
-            maximum_degree= maximumDegreeOrder,
-            maximum_order= maximumDegreeOrder,
+            maximum_degree= estimatedDegreeOrder,
+            maximum_order= estimatedDegreeOrder,
             minimum_degree= 2,
             minimum_order= 0 
         ) )
         estimationParameters.append( dynamics.parameters_setup.spherical_harmonics_s_coefficients (
             body= self.environmentReference.frameOriginBody,
-            maximum_degree= maximumDegreeOrder,
-            maximum_order= maximumDegreeOrder,
+            maximum_degree= estimatedDegreeOrder,
+            maximum_order= estimatedDegreeOrder,
             minimum_degree= 2,
             minimum_order= 1 
         ) )
@@ -254,17 +284,31 @@ class estimatorClass ():
         estimator = estimation.estimation_analysis.Estimator(
             bodies= self.environmentReference.systemOfBodies,
             estimated_parameters= parameterSet,
-            observation_settings= self.observations.observationModelSettings,
+            observation_settings= observationModelSettings,
             propagator_settings= self.environmentReference.arcPropagationSettings,
             integrate_on_creation= False
         )
 
+        ### TODO: GET THIS OUT OF HERE. STATE APRIORI INVERSE DEFINITION ###
+
+        """ sigmaPos, sigmaVel = 1e3, 1.0
+        stateDiag = np.tile( [ sigmaPos**-2 ]*3 + [ sigmaVel**-2 ]*3, 
+                            len( self.environmentReal.spacecrafts ) * 
+                            self.environmentReference.arcNumber )
+        totalHarmCoeffs = sum( get_coefficient_index( degree= self.harmonicsDegreeEstimated ) )
+        inverseApriori = np.diag( np.concatenate( ( stateDiag ,
+                                    np.zeros( totalHarmCoeffs ) )
+                                    )
+                                ) """
+
+        ### ------------------------------------------------------------- ###
+
         # Estimator settings.
         estimatorSettings = estimation.estimation_analysis.EstimationInput(
-            observations_and_times= self.observationCollection,
+            observations_and_times= observationCollection,
             convergence_checker= estimation.estimation_analysis.estimation_convergence_checker(
-                maximum_iterations= maximumIterations,
-                minimum_residual_change= minResidualChange
+                maximum_iterations= self.maxIterations,
+                minimum_residual_change= self.maxResidual
             )
         )
 
@@ -282,7 +326,7 @@ class estimatorClass ():
         ### Perform covariance analysis. 
         if covarianceAnalysis: 
             # Initialize input.
-            covarianceInput = CovarianceAnalysisInput( self.observationCollection )
+            covarianceInput = CovarianceAnalysisInput( observationCollection )
 
             # Add analysis methods. 
             covarianceInput.define_covariance_settings(
@@ -320,17 +364,9 @@ class estimatorClass ():
     
             finalParameters = self.estimationOutput.final_parameters
     
-            # Number of arcs. 
-            if self.arcLengthReference == 0.0:
-                numArcs = 1
-            else:
-                numArcs = int ( float( self.environmentReference.simEndEpoch - 
-                    self.environmentReference.simStartEpoch ) // float( 
-                    self.arcLengthReference ) )
-    
             # Index of last estimated state element.
             initialStateIdx = 6 * ( len(self.environmentReference.spacecrafts) * 
-                                   numArcs )
+                                   self.environmentReference.arcNumber )
     
             # Index for last cosine and sine coefficients. 
             cosIdxSolo, sinIdxSolo = get_coefficient_index ( degree= self.harmonicsDegreeEstimated )
@@ -360,13 +396,15 @@ class estimatorClass ():
 
     def get_residuals( self ):
         return self.estimationOutput.final_residuals
-    
+
+    # TODO: REDUNDANT -> Should be in observations class.
     def save_observations( self, fileDir: str, fileName: str ):
         # Saves to file. 
         self.observations.simulatedObservations.save_to_binary( # type: ignore
             path= fileDir + fileName
         )
-        
+
+    # TODO: REDUNDANT -> Should be in environment class ONLY.
     def save_real_propagation( self, fileDir: str, fileName: str ):
         """Saves the real states to a binary file using the tudat function."""
 
@@ -461,17 +499,20 @@ class estimatorClass ():
 
         ### Save values to file.
         description = (
-            "----- Estimation analysis. -----\n"
-            "- Block A: Initial state formal error. Each row corresponds to a \n"
-            "single arc's initial estimate. The values are ordered by a \n"
-            "spacecraft-by-spacecraft arrangement. For n-spacecrafts \n"
-            "Columns: x_1, y_1, z_1, Vx_1, Vy_1, Vz_1, x_2, (...), Vy_n, Vz_n\n\n"
-            "- Block B: Harmonic coefficient formal error. Columns:\n " 
-            "1: Degree, 2: Order, 3: Cosine coeff. formal error\n "
-            "4: Sine coeff. formal error.\n\n"
-            "- Separate correlation.npz file Contains compressed correlation matrix.\n"
-            '------ Formatting Flags ------\n' 
-            f"- FCORRMATX: {fullCorrMatx} \n\n"
+            "----- Estimation analysis. -----\n" 
+            "- Block A: Initial state formal error. Each row corresponds to a \n" 
+            "single arc's initial estimate. The values are ordered by a \n" 
+            "spacecraft-by-spacecraft arrangement. For n-spacecrafts \n" 
+            "Columns: x_1, y_1, z_1, Vx_1, Vy_1, Vz_1, x_2, (...), Vy_n, Vz_n\n"
+            "- Block B: Harmonic coefficient formal error. Columns:\n" 
+            "1: Degree, 2: Order, 3: Cosine coeff. formal error \n" 
+            "4: Sine coeff. formal error.\n" 
+            "- Block C: Initial state residuals. Each row shows the initial state\n" 
+            "residuals of all spacecraft. Ordered the same way as in block A. \n" 
+            "- Block D contains the initial state residuals for the harmonic\n" 
+            "coefficients. Ordered in the same way as in block A. \n\n"
+            "------ Formatting Flags ------\n" 
+            f"- FCORRMATX: {fullCorrMatx} \n" 
         )
         with open( fileDir + analysisFileName, "w" ) as file:
             # Write description
