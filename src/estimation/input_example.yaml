@@ -2,12 +2,14 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - est_properties
-    - max_iters
+    - env_properties
+    - ref_env
+    - step
   param_values:             # :list[ float ]
-    - 3
-    - 5
-    - 7
+    - 120.0
+    - 60.0
+    - 30.0
+    - 15.0
 
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
@@ -42,11 +44,11 @@ env_properties:
 
   # == REALITY ==
   real_env:
-    step: 20.0              # :float
+    step: 15.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 7               # :int
+    degree: 20               # :int
     custom_flag: 1          # :int (0 or 1)
     custom_file: models/gravity/gggrx_420l_formatted.csv        # :str (local path)
 
@@ -58,7 +60,7 @@ env_properties:
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 7               # :int
+    degree: 20               # :int
     custom_flag: 1          # :int (0,1)
     custom_file: models/gravity/gggrx_420l_formatted.csv          # :str (local path)
 
