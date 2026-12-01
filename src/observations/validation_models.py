@@ -10,7 +10,7 @@ from tudatpy.estimation.observations_setup.ancillary_settings import \
 
 
 ### Constant values from validation case. (Park et al., 2012, p. 396)
-# Range-rate standard deviations. 
+# Range-rate weighing standard deviations. 
 DSNSIGMA = 5e-5             # m/s
 KBRRSIGMA = 1e-6            # m/s
 

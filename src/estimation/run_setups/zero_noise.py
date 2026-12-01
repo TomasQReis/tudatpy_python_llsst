@@ -88,7 +88,7 @@ environmentReference = moonEnvironment(
 )
 
 ### Observations objects. 
-grailSSTObservations = oneWayDopplerObservationsClass(
+""" grailSSTObservations = oneWayDopplerObservationsClass(
     environmentReal= environmentReality,
     linkGroups= sstLinks,
 
@@ -107,7 +107,7 @@ grailDSNObservations = oneWayDopplerObservationsClass(
     epochMargin= 1*60**2,
 
     name= 'dsn_doppler'
-)
+) """
 observationsList: list[ observationsClass ]
 observationsList = [grailSSTObservations, grailDSNObservations]
 
@@ -122,9 +122,6 @@ observationsDict = {
 estimator = estimatorClass(
     environmentReal= environmentReality,
     environmentReference= environmentReference,
-
-    arcLengthReal= intParamsDict["arcLength"],
-    arcLengthReference= intParamsDict["arcLength"],
 
     harmonicsDegreeReal= environmentDegree,
     harmonicsDegreeReference= environmentDegree

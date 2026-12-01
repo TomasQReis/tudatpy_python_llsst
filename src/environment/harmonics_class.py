@@ -406,7 +406,6 @@ class shPyshClass ():
         if keepDegree: 
             # Keep degree of used harmonics. 
             grid = self.shGrav.expand( lmax= self.harmonicDegree )
-            print( grid )
         else: 
             # Initialize grid with maximum degree higher than current for finer resolution.
             grid = self.shGrav.expand( lmax= 4* self.harmonicDegree )

@@ -11,3 +11,6 @@ src/tests/files/test_trajectory.png
 src/tests/files/observation_density.png
 sync_list.txt
 __pycache__/
+src/estimation/test_input.yaml
+input.yaml
+CLAUDE.md

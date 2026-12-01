@@ -12,9 +12,9 @@ from src.bodies.ground_stations import grazStation
 
 from src.estimation.estimator_class import estimatorClass
 from src.estimation.run_functions import *
-from src.estimation.run_setups.zero_noise import \
+""" from src.estimation.run_setups.zero_noise import \
     estimator, simDurationList, observationsList, observationsDict, stateOffset, \
-    environmentReality
+    environmentReality """
 
 from src.estimation.analysis import *
 
@@ -33,6 +33,25 @@ resultsDir = "results/"
 
 if __name__ == "__main__":
 
+
+    testSet = runSet(
+        resultsPath= resultsDir,
+        inputPath= 'src/estimation/input_example.yaml'
+    )        
+
+    """ spice.load_standard_kernels()
+    
+    testSet.make_spacecraft()
+    testSet.make_ground_stations()
+    testSet.make_environments()
+    testSet.make_observations()
+
+    testSet.run_reality( save= False )
+    testSet.run_observations( save= False ) """
+
+    testSet.run_set()
+    
+
     if externalSimArgs := False:
 
         thisSet = simTimeSet(
@@ -47,10 +66,10 @@ if __name__ == "__main__":
         ) 
         thisSet.run_set( initialStateOffset= stateOffset, maxIterations= 15,
                          estimatedDegree= 10, observationsDict= observationsDict )
-
+    
 
     ### TEST WITH A LIST OF SIMULATION TOTAL TIMES ###
-    if iterateSimulationTime:= True:
+    if iterateSimulationTime:= False:
 
         simLength = 14      # Days
 
@@ -73,7 +92,7 @@ if __name__ == "__main__":
         arcLength = 24 * (60**2) 
 
         # Propagation time step
-        propTimeStep = 60*6     # s 
+        propTimeStep = 60*1    # s 
 
         intParamsDict = {
             'startEpoch': simStartEpoch,
@@ -103,9 +122,9 @@ if __name__ == "__main__":
             level= 3,
             simStartEpoch= intParamsDict["startEpoch"],   # type: ignore
             simEndEpoch= intParamsDict["endEpoch"],       # type: ignore
-            timeStep= 60*3,         # type: ignore
+            timeStep= 20.0,         # type: ignore
 
-            arcTimeLength= 0.0,
+            arcLength= 0.0,
             skipArcCheck= True,
 
             spacecrafts= grailList,
@@ -119,9 +138,9 @@ if __name__ == "__main__":
             level= 3,
             simStartEpoch= intParamsDict["startEpoch"],   # type: ignore
             simEndEpoch= intParamsDict["endEpoch"],       # type: ignore
-            timeStep= intParamsDict['timeStep'],         # type: ignore
+            timeStep= 40.0,         # type: ignore
 
-            arcTimeLength= intParamsDict["arcLength"],
+            arcLength= 0.0,
             skipArcCheck= True,
 
             spacecrafts= grailList,
@@ -139,9 +158,13 @@ if __name__ == "__main__":
             environmentReal= environmentReality,
             linkGroups= sstLinks,
 
+            intervals= [20.0],
+
             noiseSigma= 0.0,
+            weightSigma= 0.0,
             countTime= KBRRCOUNT,
-            epochMargin= 1*60**2,
+
+            epochMargin= 0.5*60**2,
 
             name= 'sst_range_noise'
         )
@@ -149,9 +172,13 @@ if __name__ == "__main__":
             environmentReal= environmentReality,
             linkGroups= dsnXBandLinks,
 
+            intervals= [20.0],
+
             noiseSigma= 0.0,
+            weightSigma= 0.0,
             countTime= DSNCOUNT,
-            epochMargin= 1*60**2,
+
+            epochMargin= 0.5*60**2,
 
             name= 'doppler_noise'
         )
@@ -160,9 +187,6 @@ if __name__ == "__main__":
         estimator = estimatorClass(
             environmentReal= environmentReality,
             environmentReference= environmentReference,
-
-            arcLengthReal= 0.0,
-            arcLengthReference= intParamsDict["arcLength"],
 
             harmonicsDegreeReal= environmentDegree,
             harmonicsDegreeReference= environmentDegree
@@ -179,5 +203,5 @@ if __name__ == "__main__":
             centralBodyName= 'Moon'
         ) 
         thisSet.run_set( initialStateOffset= np.zeros(6), 
-                         maxIterations= 10,
+                         maxIterations= 5,
                          estimatedDegree= 10 )
