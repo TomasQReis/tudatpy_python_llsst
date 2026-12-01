@@ -45,13 +45,13 @@ class spacecraft (body):
         """
         # Auxiliary phi variable. 
         phiAuxiliary =  (
-            distance**2 / ( self.keplerianElems[0] * (1 - self.keplerianElems[1]**2) )**2 
-            - ( 1 / ( 1 + self.keplerianElems[1] ) )**2 )
+            distance**2 / ( self.keplerianElems[ 'sma' ] * (1 - self.keplerianElems[ 'ecc' ]**2) )**2 
+            - ( 1 / ( 1 + self.keplerianElems[ 'ecc' ] ) )**2 )
 
         # Sets up elements of required for solving quadratic equation.
-        c = ( 1 + self.keplerianElems[1] ) * ( 1 - phiAuxiliary )
-        b = -2 - phiAuxiliary*( 2*self.keplerianElems[1] + 2*self.keplerianElems[1]**2 )
-        a = -2*self.keplerianElems[1] - phiAuxiliary*( self.keplerianElems[1]**2 + self.keplerianElems[1]**3 )
+        c = ( 1 + self.keplerianElems[ 'ecc' ] ) * ( 1 - phiAuxiliary )
+        b = -2 - phiAuxiliary*( 2*self.keplerianElems[ 'ecc' ] + 2*self.keplerianElems[ 'ecc' ]**2 )
+        a = -2*self.keplerianElems[ 'ecc' ] - phiAuxiliary*( self.keplerianElems[ 'ecc' ]**2 + self.keplerianElems[ 'ecc' ]**3 )
 
         # Solve quadratic. 
         quadraticResults = np.roots( [ a, b, c ] )
@@ -68,7 +68,7 @@ class spacecraft (body):
 
         # Adds to initial true anomaly 
         # (Assumed same as reference spacecraft before this function is called)
-        self.keplerianElems[5] = trueAnomalyResults
+        self.keplerianElems['true_anom'] = trueAnomalyResults
 
     def save_cartesian_state(self, cartesianStates: NDArray) -> None:
 
