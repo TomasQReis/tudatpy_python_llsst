@@ -3,6 +3,7 @@
 # Library imports
 import yaml
 import numpy as np
+import copy
 
 # Local imports.
 from src.environment.environment import convert_to_j2000
@@ -145,13 +146,13 @@ class yamlInput ():
         self.setProperties = self.data[ self.templateKeys[0] ]
 
         # Estimation properties. 
-        self.estProperties = self.data[ self.templateKeys[1] ]
+        self.estPropertiesRaw = self.data[ self.templateKeys[1] ]
+        self.estProperties = copy.deepcopy( self.estPropertiesRaw )
 
         # Convert epoch properties to usable values.
         # (Seconds and seconds since J2000)
-
         self.estProperties[ 'start_epoch' ] = convert_to_j2000(
-            [ *self.estProperties[ 'start_date' ].values() ]
+            [ *self.estPropertiesRaw[ 'start_date' ].values() ]
         )
         totalLength = self.estProperties[ 'total_len' ]
         self.estProperties[ 'total_len_s' ] = (
@@ -170,25 +171,32 @@ class yamlInput ():
 
         # Spacecraft properties.
         scProperties = self.data[ self.templateKeys[3] ]
-        self.scList = self.load_items( data= scProperties, prefix= 'sc' )
+        # Raw list.
+        self.scListRaw = self.load_items( data= scProperties, prefix= 'sc' )
+        # Empty parsed list. 
+        self.scList = []
 
         # Converts parsed data to base SI units. 
-        for i, sc in enumerate( self.scList ):
+        for sc in self.scListRaw:
+            listItem = copy.deepcopy( sc )
+
             # Km to m.
-            self.scList[i][ 'init_kep_state' ]['sma'] = sc[ 'init_kep_state' ]['sma']*1e3
-            self.scList[i][ 'leader_dist' ] = sc[ 'leader_dist' ]*1e3
+            listItem[ 'init_kep_state' ]['sma'] = sc[ 'init_kep_state' ]['sma']*1e3
+            listItem[ 'leader_dist' ] = sc[ 'leader_dist' ]*1e3
 
             # Degrees to radians. 
-            self.scList[i][ 'init_kep_state' ][ 'inc' ] = np.deg2rad( 
+            listItem[ 'init_kep_state' ][ 'inc' ] = np.deg2rad( 
                 sc[ 'init_kep_state' ][ 'inc' ] )
-            self.scList[i][ 'init_kep_state' ][ 'arg_pe' ] = np.deg2rad( 
+            listItem[ 'init_kep_state' ][ 'arg_pe' ] = np.deg2rad( 
                 sc[ 'init_kep_state' ][ 'arg_pe' ] )
-            self.scList[i][ 'init_kep_state' ][ 'long_asc' ] = np.deg2rad( 
+            listItem[ 'init_kep_state' ][ 'long_asc' ] = np.deg2rad( 
                 sc[ 'init_kep_state' ][ 'long_asc' ] )
-            self.scList[i][ 'init_kep_state' ][ 'true_anom' ] = np.deg2rad( 
+            listItem[ 'init_kep_state' ][ 'true_anom' ] = np.deg2rad( 
                 sc[ 'init_kep_state' ][ 'true_anom' ] )
 
-    
+            self.scList.append( listItem )
+
+
         # Ground station properties. 
         gsProperties = self.data[ self.templateKeys[4] ]
         self.gsList = self.load_items( data= gsProperties, prefix= 'gs' )
