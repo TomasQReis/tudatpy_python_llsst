@@ -28,7 +28,7 @@ from src.estimation.estimator_class import estimatorClass
 from src.observations.observation_class import observationsClass, merge_observations
 from src.observations.n_way_doppler import oneWayDopplerObservationsClass
 
-from src.environment.harmonics_class import shModelClass, shPyshClass
+from src.environment.harmonics_class import harmonicsClass, pyshtoolsClass
 from src.environment.environment import convert_to_date
 from src.environment.moon_environment import moonEnvironment
 
@@ -671,6 +671,10 @@ class runSet ():
             print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
             i += 1
 
+            # Create run folder.
+            self.runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
+                                                number= self.runNum + 1)
+            
             # Create unique elements. 
             self.make_environments(
                 varying= True,
@@ -678,8 +682,8 @@ class runSet ():
                 varyingParameter= self.parameter[2],
                 value= value
             )
+            # Make observation objects. 
             self.make_observations()
-            self.make_estimator()
 
             startTime = time.process_time()
 
@@ -687,6 +691,9 @@ class runSet ():
                 # Run and save reality and observations. 
                 self.run_reality()
                 self.run_observations()
+
+                # Make estimator.
+                self.make_estimator()
 
                 # Run estimation and analysis. 
                 self.run_estimation()
@@ -854,7 +861,7 @@ class runSet ():
 
         Returns:
             None. The outputs are:
-                - self.harmonicsReal: shModelClass of the real environment.
+                - self.harmonicsReal: harmonicsClass of the real environment.
                 - self.setPath + REALSTATESFILE: propagated real states.
                 - self.setPath + REALMAPFILE: gravity anomaly map of the real
                   harmonics.
@@ -885,8 +892,8 @@ class runSet ():
         # Propagates reality. 
         self.envReal.propagate()
         
-        # Creates shModelClass from reference harmonics.
-        self.harmonicsReal = shModelClass.make_from_environment(
+        # Creates harmonicsClass from reference harmonics.
+        self.harmonicsReal = harmonicsClass.from_environment(
             environment= self.envReal
         )
          
@@ -930,7 +937,7 @@ class runSet ():
             covarianceAnalysis= True,
             printEstimationOutput= printOutput
         )
-        self.harmonicsEstimated = shModelClass.make_from_estimate(
+        self.harmonicsEstimated = harmonicsClass.from_estimator(
             estimator= self.estimator
         )
         # Save estimated harmonics. 
@@ -953,12 +960,13 @@ class runSet ():
         self.runInfo['flags'].append( [ CORRMATXFLAG, fullCorrMatx ] )
 
         # Obtain difference between estimated and real harmonics.
-        harmonicsDelta = self.harmonicsReal.make_from_difference(
+        harmonicsDelta = self.harmonicsReal.from_difference(
             other= self.harmonicsEstimated
         )
         # Convert to pyshHarmonics
-        pyshEstimated = shPyshClass.from_shModelClass( self.harmonicsEstimated )
-        pyshDelta     = shPyshClass.from_shModelClass( harmonicsDelta )
+        pyshEstimated = pyshtoolsClass.from_harmonicsClass( self.harmonicsEstimated )
+        pyshDelta     = pyshtoolsClass.from_harmonicsClass( harmonicsDelta )
+
         # Plot and save estimated gravity anomaly. 
         # NOTE: Extends the degree to improve resolution. 
         pyshEstimated.plot_gravity_anomaly( 
@@ -994,7 +1002,7 @@ class runSet ():
             fileName= REALSTATESFILE
         )
         # Convert to pysh harmonics and save.
-        pyshReal = shPyshClass.from_shModelClass( self.harmonicsReal )
+        pyshReal = pyshtoolsClass.from_harmonicsClass( self.harmonicsReal )
         pyshReal.plot_gravity_anomaly( 
             title= "Real Gravity Anomaly", show= False, save= True, 
             fileDir= self.setPath, fileName= REALMAPFILE 

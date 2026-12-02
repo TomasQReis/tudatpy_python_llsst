@@ -15,7 +15,7 @@ from src.estimation.estimator_class import \
 
 
 
-class shModelClass ():  
+class harmonicsClass ():  
     def __init__(
         self,
         cosCoeffs: NDArray[ np.float64 ],
@@ -33,7 +33,7 @@ class shModelClass ():
         self.harmonicsDegree = harmonicsDegree
 
     @classmethod
-    def make_from_environment( cls, environment: environmentClass ):
+    def from_environment( cls, environment: environmentClass ):
         """Takes spherical harmonic coefficient data from environment."""
 
         # TODO: Find a way to avoid the environment needing to be propagated 
@@ -47,7 +47,7 @@ class shModelClass ():
                     harmonicsDegree)
 
     @classmethod
-    def make_from_estimate( cls, estimator: estimatorClass ):
+    def from_estimator( cls, estimator: estimatorClass ):
         """Takes spherical harmonic coefficient data from estimator. Note, 
         assumes estimation has already been completed for this estimator."""
 
@@ -67,8 +67,8 @@ class shModelClass ():
                     harmonicsDegree)
 
     @classmethod
-    def make_from_file( cls, filePath: str ):
-        """Generates an shModelClass from a given csv file. Assumes the same
+    def from_file( cls, filePath: str ):
+        """Generates an harmonicsClass from a given csv file. Assumes the same
         file structure as used in the save_coefficients method and the tudat
         from_file_spherical_harmonics function.
         Args:
@@ -98,8 +98,8 @@ class shModelClass ():
                     harmonicsDegree)
 
     @classmethod
-    def make_from_formal_errors( cls, filePath: str, blockName: str= "Block B" ):
-        """Generates an shModelClass from one block of a divided output file.
+    def from_formal_error( cls, filePath: str, blockName: str= "Block B" ):
+        """Generates an harmonicsClass from one block of a divided output file.
         The block must use the save_coefficients layout: Columns with degree, 
         order, cosine value, sine value. NOTE: Currently assigns zero to reference
         radius and gravitational parameter. Change if these become estimated values.
@@ -109,9 +109,9 @@ class shModelClass ():
             blockName (str): Block containing the harmonics. Defaults to "Block B".
 
         Returns:
-            shModelClass: SH model built from the block."""
+            harmonicsClass: SH model built from the block."""
 
-        print( "Creating shModelClass from formal error...")
+        print( "Creating harmonicsClass from formal error...")
         print( "NOTE: This does not correspond to an actual harmonics model.")
 
         # Reads lines from target file. 
@@ -136,13 +136,13 @@ class shModelClass ():
         return cls( cosCoeffs, sinCoeffs, gravityParam, 
                    referenceRadius, harmonicsDegree )
         
-    def make_from_difference( self, other: shModelClass ) -> shModelClass:
-        """Outputs difference between two shModelClass harmonics coefficients.
+    def from_difference( self, other: harmonicsClass ) -> harmonicsClass:
+        """Outputs difference between two harmonicsClass harmonics coefficients.
         Args:
-            other (shModelClass): SH model being subtracted from self model. 
+            other (harmonicsClass): SH model being subtracted from self model. 
 
         Returns:
-            resultSHModel (shModelClass): "self" minus "other" SH model class."""
+            resultSHModel (harmonicsClass): "self" minus "other" SH model class."""
         
         # Checks which shModel has higher max degree. 
         if self.harmonicsDegree <= other.harmonicsDegree:
@@ -167,7 +167,7 @@ class shModelClass ():
             resultDegree = other.harmonicsDegree   
 
         # Creates SH object from results. 
-        resultSHModel = shModelClass(
+        resultSHModel = harmonicsClass(
             cosCoeffs= resultCosCoeffs,
             sinCoeffs= resultSinCoeffs,
             gravityParameter= self.gravityParameter,
@@ -335,7 +335,7 @@ class shModelClass ():
 
         if show: plt.show()
 
-class shPyshClass ():
+class pyshtoolsClass ():
 
     def __init__(
         self,
@@ -352,39 +352,39 @@ class shPyshClass ():
         self.harmonicDegree = harmonicDegree
 
     @classmethod
-    def from_shModelClass (cls, shModelClass: shModelClass):
-        """Initializes shPyshClass from an existing shModelClass. Existing class 
+    def from_harmonicsClass (cls, harmonicsClass: harmonicsClass):
+        """Initializes pyshtoolsClass from an existing harmonicsClass. Existing class 
         must be given with non-zero reference radius and gravity parameter.
 
         Args:
-            shModelClass (shModelClass): Existing shModelClass. """
+            harmonicsClass (harmonicsClass): Existing harmonicsClass. """
 
-        if shModelClass.gravityParameter == 0 or shModelClass.referenceRadius == 0:
+        if harmonicsClass.gravityParameter == 0 or harmonicsClass.referenceRadius == 0:
             raise ValueError(
-                "ERROR: Existing shModelClass must be given with a non-zero" \
+                "ERROR: Existing harmonicsClass must be given with a non-zero" \
                 "gravity parameter and reference radius."
             )
 
-        # Reshape shModelClass coefficients into pyshtools compatible array. 
-        coeffsArr = np.zeros( ( 2, shModelClass.harmonicsDegree+1, 
-                               shModelClass.harmonicsDegree+1) )
+        # Reshape harmonicsClass coefficients into pyshtools compatible array. 
+        coeffsArr = np.zeros( ( 2, harmonicsClass.harmonicsDegree+1, 
+                               harmonicsClass.harmonicsDegree+1) )
         
         cosIdx = sinIdx = 0 
-        for n in range( 2, shModelClass.harmonicsDegree + 1 ):
-            coeffsArr[ 0, n, :n + 1 ]   = shModelClass.cosCoeffs[ cosIdx:cosIdx + n + 1 ]
-            coeffsArr[ 1, n, 1:n + 1 ]  = shModelClass.sinCoeffs[ sinIdx:sinIdx + n ]
+        for n in range( 2, harmonicsClass.harmonicsDegree + 1 ):
+            coeffsArr[ 0, n, :n + 1 ]   = harmonicsClass.cosCoeffs[ cosIdx:cosIdx + n + 1 ]
+            coeffsArr[ 1, n, 1:n + 1 ]  = harmonicsClass.sinCoeffs[ sinIdx:sinIdx + n ]
             cosIdx += n + 1
             sinIdx += n
 
         # Create grav coefficients class. 
         shGravCoeffs = pysh.SHGravCoeffs.from_array( 
             coeffsArr,
-            gm= shModelClass.gravityParameter,
-            r0= shModelClass.referenceRadius,
+            gm= harmonicsClass.gravityParameter,
+            r0= harmonicsClass.referenceRadius,
             normalization= "4pi")
 
-        return cls( shGravCoeffs, shModelClass.gravityParameter, shModelClass.referenceRadius,
-                    shModelClass.harmonicsDegree )
+        return cls( shGravCoeffs, harmonicsClass.gravityParameter, harmonicsClass.referenceRadius,
+                    harmonicsClass.harmonicsDegree )
 
     def plot_gravity_anomaly( 
             self, 
