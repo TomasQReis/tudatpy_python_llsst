@@ -14,6 +14,18 @@ from src.estimation.estimator_class import \
     estimatorClass, get_coefficient_index, get_error_block_lines
 
 
+def compare_harmonics( inputPath: str, refPath: str, title: str ):
+
+    refHarmonics = harmonicsClass.from_file( refPath )
+    inputHarmonics = harmonicsClass.from_file( inputPath )
+
+    # Difference.
+    diffHarmonics = refHarmonics.from_difference( inputHarmonics )
+
+    # Plot difference. 
+    pyshDifference = pyshtoolsClass.from_harmonicsClass( diffHarmonics )
+    pyshDifference.plot_gravity_anomaly( 
+        title= title, show= True, keepDegree= True )
 
 class harmonicsClass ():  
     def __init__(
@@ -254,13 +266,13 @@ class harmonicsClass ():
 
         # Header line with gravitational parameter and reference radius.
         # "" stops numpy prefixing the header with "# ".
-        header = f"{self.gravityParameter:24.16e},{self.referenceRadius:24.17e}"
+        header = f"{self.gravityParameter:24.17e},{self.referenceRadius:24.17e}"
 
         # Final filepath.
         filePath = fileDir + fileName
 
         np.savetxt( filePath, saveData, header= header, comments= "",
-                    fmt= [ "%5i", "%5i", "%26.16e", "%26.16e" ], delimiter= "," )
+                    fmt= [ "%5i", "%5i", "%26.17e", "%26.17e" ], delimiter= "," )
 
     def truncate( self, newMaxDegree: int ):
         """Truncates harmonics class to a specified degree. Will raise a value
@@ -289,7 +301,8 @@ class harmonicsClass ():
         self, 
         title: str,
         format: str= "dimensionless",
-        show: bool= True ):
+        show: bool= True,
+        logScale= True ):
 
         # Obtain dimensionless rms. 
         degrees, rms = self.rms_per_degree()
@@ -327,7 +340,7 @@ class harmonicsClass ():
         ax.set_xlabel( "Harmonic Degree" )
         ax.set_xlim( left= -1, right= self.harmonicsDegree+1 )
         ax.set_ylabel( ylabel= yLabel )
-        ax.set_yscale( "log" )
+        if logScale: ax.set_yscale( "log" )
         ax.set_title( title )
         
 
@@ -405,7 +418,7 @@ class pyshtoolsClass ():
         """
         if keepDegree: 
             # Keep degree of used harmonics. 
-            grid = self.shGrav.expand( lmax= self.harmonicDegree )
+            grid = self.shGrav.expand( )
         else: 
             # Initialize grid with maximum degree higher than current for finer resolution.
             grid = self.shGrav.expand( lmax= 4* self.harmonicDegree )

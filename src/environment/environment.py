@@ -261,10 +261,8 @@ class environmentClass ():
                 environment_setup.gravity_field.from_file_spherical_harmonic(
                     file= self.customHarmonicsFile,
                     maximum_degree  = 420,
-                    maximum_order   = 420
+                    maximum_order   = 420,
                 )
-            
-            
         # Add spacecraft to body settings. 
         for spacecraft in self.spacecrafts:
             # Empty settings. 
@@ -346,7 +344,7 @@ class environmentClass ():
 
         # Flatten out state vector.
         self.spacecraftInitialStates = np.concatenate( spacecraftInitialStates,
-                                                      axis= 0 )
+            axis= 0 )
 
     # Empty propagation level selector. 
     def select_propagation_level( self ): return None
