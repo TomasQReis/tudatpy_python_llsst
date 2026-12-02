@@ -10,6 +10,8 @@ from src.bodies.roci_ab import *
 from src.bodies.grail_spacecraft import grailList
 from src.bodies.ground_stations import grazStation
 
+from src.environment.harmonics_class import compare_harmonics
+
 from src.estimation.estimator_class import estimatorClass
 from src.estimation.run_functions import *
 """ from src.estimation.run_setups.zero_noise import \
@@ -29,29 +31,20 @@ import numpy as np
 #
 ### Directories 
 # Data directory. 
-resultsDir = "results/"
+resultsDir  = "results/"
+inputsDir   = 'inputs/'
 
 if __name__ == "__main__":
 
-
-    testSet = runSet(
+    currentSet = runSet(
         resultsPath= resultsDir,
-        inputPath= 'src/estimation/input_example.yaml'
+        inputPath= inputsDir + 'ref_sweep_input.yaml',
+        setNumForced= 20
     )        
 
-    """ spice.load_standard_kernels()
+    currentSet.run_set()
+
     
-    testSet.make_spacecraft()
-    testSet.make_ground_stations()
-    testSet.make_environments()
-    testSet.make_observations()
-
-    testSet.run_reality( save= False )
-    testSet.run_observations( save= False ) """
-
-    testSet.run_set()
-    
-
     if externalSimArgs := False:
 
         thisSet = simTimeSet(

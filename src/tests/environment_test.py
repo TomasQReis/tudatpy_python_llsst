@@ -16,7 +16,7 @@ from src.bodies.ground_stations import grazStation
 from src.environment.environment import GGRX1200L, MAXSPAN, MINSPAN, LP150Q, GGRX1200A\
     ,convert_to_j2000, check_timespan_limit, check_arc_timespan_limit, load_spice
 from src.environment.moon_environment import moonEnvironment
-from src.environment.harmonics_class import shModelClass
+from src.environment.harmonics_class import harmonicsClass
 
 from src.estimation.analysis import cartesian_to_spherical, get_position_index
 
@@ -358,7 +358,7 @@ class propagationTests ( unittest.TestCase ):
         )
         environmentDefault.propagate() 
         # Extract harmonics from default environment. 
-        harmonicsDefault = shModelClass.make_from_environment(
+        harmonicsDefault = harmonicsClass.make_from_environment(
             environment= environmentDefault
         )
         # Save extracted harmonics.
