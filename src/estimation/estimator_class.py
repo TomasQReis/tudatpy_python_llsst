@@ -404,14 +404,12 @@ class estimatorClass ():
             path= fileDir + fileName
         )
 
-    # TODO: REDUNDANT -> Should be in environment class ONLY.
-    def save_real_propagation( self, fileDir: str, fileName: str ):
-        """Saves the real states to a binary file using the tudat function."""
 
-        self.environmentReal.save_propagation(
-            fileDir= fileDir,
-            fileName= fileName
+    def save_estimation_results( self, filePath: str ):
+        self.estimationOutput.save_to_binary(  # type: ignore
+            path= filePath 
         )
+
 
     def save_estimation_analysis( 
             self, 
@@ -440,6 +438,7 @@ class estimatorClass ():
         formalErrors = self.get_formal_error()
         # Get residuals. 
         residuals = self.get_residuals() 
+        
 
         ### Separate errors ( State - Harmonics - etc. )
         ### Add additional splits here when estimating additional parameters.
@@ -455,28 +454,23 @@ class estimatorClass ():
         initialStateError = np.reshape( 
             formalErrors[:initialStateEstimatedParams], 
             ( arcNum, 6*spacecraftNum ) )
-        initialStateResiduals = np.reshape(
-            residuals[ :initialStateEstimatedParams ],
-            ( arcNum, 6*spacecraftNum )
-        )
+        
 
         # Harmonic formal error and residuals. 
         harmonicsError  = formalErrors[ 
             initialStateEstimatedParams:
             (initialStateEstimatedParams + harmonicsIndx) 
         ]
-        harmonicsResiduals = residuals[ 
-            initialStateEstimatedParams:
-            (initialStateEstimatedParams + harmonicsIndx) 
-        ]
+        
 
         # Cosine formal errors and residuals.  
         cosineErrors    = harmonicsError[ :cosIndx ]
-        cosineResiduals = harmonicsResiduals[ :cosIndx ]
 
         # Sine formal errors ( 
         sineErrors      = np.zeros( cosIndx )
-        sineResiduals   = np.zeros( cosIndx )
+
+        print( np.shape( residuals ) )
+        print( sinIndx )
 
         # =0 where not estimated
         orders  = np.array( [ order for degree in range( 
@@ -486,15 +480,12 @@ class estimatorClass ():
                             2, self.harmonicsDegreeEstimated + 1 )
                             for _ in range( degree + 1 ) ] )
         sineErrors[ orders != 0 ] = harmonicsError[cosIndx:]
-        sineResiduals[ orders != 0 ] = harmonicsResiduals[cosIndx:]
 
         # Match data format for saved harmonics.
         harmonicsFormalErr = np.column_stack(
             [ degrees, orders, cosineErrors, sineErrors ]
         )
-        harmonicsResidualsFmt = np.column_stack(
-            [ degrees, orders, cosineResiduals, sineResiduals ]
-        )
+        
 
 
         ### Save values to file.
@@ -529,14 +520,7 @@ class estimatorClass ():
             np.savetxt( file, harmonicsFormalErr, fmt= [ "%5i", "%5i", "%26.16e", "%26.16e" ], 
                        delimiter= ",")
 
-            # Write initial state residuals. 
-            file.write('#--- Block C ---\n')
-            np.savetxt( file, initialStateResiduals, fmt= "%23.16e")
 
-            # Write harmonic residuals. 
-            file.write('#--- Block D ---\n')
-            np.savetxt( file, harmonicsResidualsFmt, fmt= [ "%5i", "%5i", "%26.16e", "%26.16e" ],
-                       delimiter= ',')
 
         ### Covariance matrix saving. 
         # Get covariance matrix. 
@@ -556,7 +540,11 @@ class estimatorClass ():
                 halfMatx= correlation[ rows, cols ], size = size )
 
             
+    def load_results( self, filePath: str ):
         
+        self.estimationOutput.load_from_binary( # type: ignore
+            path= filePath
+        )
 
         
             
