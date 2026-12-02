@@ -397,14 +397,6 @@ class estimatorClass ():
     def get_residuals( self ):
         return self.estimationOutput.final_residuals
 
-    # TODO: REDUNDANT -> Should be in observations class.
-    def save_observations( self, fileDir: str, fileName: str ):
-        # Saves to file. 
-        self.observations.simulatedObservations.save_to_binary( # type: ignore
-            path= fileDir + fileName
-        )
-
-
     def save_estimation_results( self, filePath: str ):
         self.estimationOutput.save_to_binary(  # type: ignore
             path= filePath 
