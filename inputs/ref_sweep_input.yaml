@@ -1,0 +1,176 @@
+# ===== SET PROPERTIES =====
+set_properties:
+  # Set varying parameter
+  parameter:                # :list [ str ]
+    - env_properties
+    - ref_env
+    - step
+  param_values:             # :list[ float ]
+    - 120.0
+    - 60.0 
+    - 30.0 
+    - 10.0
+    - 5.0
+    - 2.5 
+
+
+# ===== ESTIMATION PROPERTIES =====
+est_properties: 
+  est_degree: 5             # :int 
+  max_iters: 5              # :int
+  max_resid: 0.0            # :float
+  state_offset:             # Initial state offset. 
+  - 0.0    
+  - 0.0 
+  - 0.0 
+  - 0.0 
+  - 0.0 
+  - 0.0 
+
+
+  # ===== EPOCH PROPERTIES =====
+  start_date: 
+    start_year: 2026        # Year
+    start_month: 10         # Month
+    start_day: 3            # Day
+    start_hour: 0           # Hour
+    start_minute: 0         # Minute
+    start_second: 0         # Second
+  total_len: 
+    total_days: 14           # Days
+    total_hours: 0          # Hours
+    total_minutes: 0        # Minutes
+
+# ===== ENVIRONMENT PROPERTIES =====
+env_properties:
+  central_body: Moon        # :str
+
+  # == REALITY ==
+  real_env:
+    step: 0.5              # :float
+    arc_len: 0.0            # :float
+
+    level: 3                # :int
+    degree: 20               # :int
+    custom_flag: 1          # :int (0 or 1)
+    custom_file: models/gravity/gggrx_420l_formatted.csv        # :str (local path)
+
+    orientation: J2000      # :str
+
+  # == REFERENCE ==
+  ref_env:
+    step: 60.0              # :float
+    arc_len: 0.0            # :float
+
+    level: 3                # :int
+    degree: 20               # :int
+    custom_flag: 1          # :int (0,1)
+    custom_file: models/gravity/gggrx_420l_formatted.csv          # :str (local path)
+
+    orientation: J2000      # :str
+
+# == SPACECRAFT ==
+sc_properties:
+  sc_num: 2                 # :int
+
+  sc_1: 
+    name: roci_A            # :str
+    mass: 313               # :float
+    init_kep_state:         # :list[ float ] 
+      sma: 1787.4           # km
+      ecc: 0.001
+      inc: 90.0             # degs
+      arg_pe: 0.0           # degs
+      long_asc: 0.0         # degs
+      true_anom: 0.0        # degs
+
+    leader: 0               # :str or 0
+    leader_dist: 0          # :float or 0
+
+  sc_2: 
+    name: roci_B            # :str
+    mass: 313               # :float
+    init_kep_state:         # :list[ float ] 
+      sma: 1787.4           # km
+      ecc: 0.001
+      inc: 90.0             # degs
+      arg_pe: 0.0           # degs
+      long_asc: 0.0         # degs
+      true_anom: 0.0        # degs
+
+    leader: roci_A          # :str or 0
+    leader_dist: 150        # :float or 0
+
+
+# == GROUND STATIONS ==
+gs_properties:
+  gs_num: 1
+
+  gs_1:
+    name: graz              # :str
+    parent: Earth           # :str (Parent Body)
+    position:               # :list[ float ] (Cartesian position)
+      - 4194426.1
+      - 1162694.5
+      - 4647246.9                 
+
+
+# ===== OBSERVATIONS PROPERTIES =====
+obs_properties:
+  obs_num: 4
+
+  obs_margin: 3600.0            
+
+  obs_1:
+    name: sst_1             # :str
+    type: one_way_dopp      # :str
+    link_ends:              # :list[ str ] 
+      - roci_A
+      - roci_B                 
+
+    interval: 20.0          # :float  
+    count_time: 5.0         # :float
+
+    noise_s: 0.0            # :float
+    weight_s: 0.0           # :float
+
+  obs_2:
+    name: sst_2             # :str
+    type: one_way_dopp      # :str
+    link_ends:              # :list[ str ]
+      - roci_B
+      - roci_A                        
+
+    interval: 20.0          # :float  
+    count_time: 5.0         # :float
+
+    noise_s: 0.0            # :float
+    weight_s: 0.0           # :float
+
+  obs_3:
+    name: dsn_1                            
+    type: one_way_dopp        
+    link_ends: 
+      - graz
+      - roci_A                   
+
+    interval: 20.0                     
+    count_time: 10.0           
+
+    noise_s: 0.0                
+    weight_s: 0.0
+
+  obs_4:
+    name: dsn_2                           
+    type: one_way_dopp                       
+    link_ends: 
+      - graz
+      - roci_B                 
+
+    interval: 20.0                    
+    count_time: 10.0              
+
+    noise_s: 0.0                      
+    weight_s: 0.0
+
+
