@@ -461,9 +461,6 @@ class estimatorClass ():
         # Sine formal errors ( 
         sineErrors      = np.zeros( cosIndx )
 
-        print( np.shape( residuals ) )
-        print( sinIndx )
-
         # =0 where not estimated
         orders  = np.array( [ order for degree in range( 
                             2, self.harmonicsDegreeEstimated + 1 )
