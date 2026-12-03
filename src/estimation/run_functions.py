@@ -1021,7 +1021,7 @@ class runSet ():
         rmsArr = np.column_stack( [ realDegrees, realRms, estRms, deltaRms ] )
 
         # Formatting and headers. 
-        fmt = [ "%5i", "%26.17e", "%26.17e", "%26.17e" ]
+        fmt = [ "%8i", "%26.17e", "%26.17e", "%26.17e" ]
         names = [ 'degree', 'real_rms', 'estimated_rms', 'delta_rms' ]
         widths = [ 3, 26, 26, 26 ]
         header = ','.join(
