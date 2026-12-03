@@ -14,7 +14,7 @@ from tudatpy.estimation.observations import \
 from src.environment.environment import environmentClass 
 from src.observations.observation_class import \
     merge_observations, observationsClass, ObservationModelSettings
-from src.estimation.analysis import ANALYSISFILE
+from src.estimation.analysis import ANALYSISFILE, RESIDFILE, ERRFILE
 
 ### External imports.
 import numpy as np
@@ -98,6 +98,7 @@ class estimatorClass ():
         self.maxIterations = maximumIterations
         self.maxResidual = maximumResidual
 
+    # TODO: Possibly deprecated. 
     def propagate_reality ( 
         self,
         dependentVariables: list= [],
@@ -171,6 +172,7 @@ class estimatorClass ():
             initialStatesArray= initialStatesArray
         )
 
+    # TODO: Possibly deprecated. 
     def set_simulation_time( self, simTime: float ):
         '''Will give a new value to the simEndEpoch time of associated
         environments. NOTE: It is necessary to remake propagation settings after 
@@ -184,6 +186,7 @@ class estimatorClass ():
         # Give new attribute value.
         self.environmentReal.simEndEpoch = newEndEpoch
         self.environmentReference.simEndEpoch = newEndEpoch
+
 
     def make_observations ( 
         self,
@@ -338,6 +341,7 @@ class estimatorClass ():
                 covarianceInput
             )
 
+    # NOTE: Might need a refactor. 
     def get_observations(
             self,
             observations: observationsClass,
@@ -397,25 +401,84 @@ class estimatorClass ():
     def get_residuals( self ):
         return self.estimationOutput.final_residuals
 
-    def save_estimation_results( self, filePath: str ):
+    def save_estimation_object( self, filePath: str ):
         self.estimationOutput.save_to_binary(  # type: ignore
             path= filePath 
         )
 
 
+    def save_residuals( 
+        self, 
+        obsList: list[ observationsClass ],
+        fileDir: str,
+        fileName: str= RESIDFILE,
+        ) -> None:
+
+        # Starter list of header names. 
+        names = [ 'epoch' ]
+
+        residuals = self.get_residuals()
+        residIndx = 0
+        epochs = np.zeros(1)
+        
+        # Checks largest set of observations.. 
+        largestObs = max( obsList, key= lambda obs: np.size( obs.times ) )
+        # Saves largest set size and observation times. 
+        largestSize = np.size( largestObs.times ); epochs = largestObs.times
+        
+        # Initialize formatted residuals array. 
+        resFmted = np.full( shape= ( ( largestSize ), len( obsList )+1 ),
+                            fill_value= np.nan )
+
+        # Assigns first column to epochs. 
+        resFmted[ :,0 ] = largestObs.times
+         
+        for column, obs in enumerate( obsList ):
+            # Adds observable name to header.
+            names.append( obs.name )
+
+            # Residuals of observation.
+            obsResiduals = residuals[ 
+                residIndx: ( residIndx + len( obs.times ) ) ]
+            residIndx += len( obs.times )
+
+            # Indices of available observations.
+            # NOTE: Assumes intervals are always multiples of one another. 
+            # (Grid)  
+            availbleIdx = np.nonzero( np.isin( epochs, obs.times ) )
+
+            # Assigns observations to matching value and column.
+            resFmted[ availbleIdx, column+1 ] = obsResiduals
+
+        # Formatted header.
+        widths = [ 14 ] + [ 26 ] * len( obsList )
+        header = ','.join( 
+            f"{name:>{width}}" for name, width in zip( names, widths ) ) 
+        # Format list for np.savetxt. 
+        fmt = [ '%16.2f' ] + [ '%26.17e' ] * len( obsList )
+
+        np.savetxt( 
+            fname= fileDir + fileName, 
+            header= header,
+            X= resFmted,
+            fmt= fmt 
+        )
+
     def save_estimation_analysis( 
             self, 
             fileDir: str, 
-            analysisFileName: str= ANALYSISFILE,
-            corrFileName: str= "correlation",
-            fullCorrMatx: int= 0
+            obsList: list[ observationsClass ],
+            resFile: str= RESIDFILE,
+            errFile: str= ERRFILE, 
+            corrFile: str= "correlation",
+            fullCorrMatx: int= 0,
         ) -> None:
         """Saves formal errors resulting from propagation. Takes in file directory
         and (Optional) file name.
         Args:
             fileDir (str):    String containing individual run results file directory.
             fileName (str):   OPTIONAL. Formal errors file name. Requires file extension. Defaults to "formal_errors.csv". 
-            corrFileName (str): OPTIONAL. Correlation matrix file. No file extension. Defaults to "correlation".  
+            corrFile (str): OPTIONAL. Correlation matrix file. No file extension. Defaults to "correlation".  
             fullCorrMatx (int): =1 for saving full correlation matrix. WARNING: Can be memory intensive. Accepts 1 or 0. 
         """
 
@@ -425,14 +488,20 @@ class estimatorClass ():
                 f'fullCorrMatx should be an integer. Got: {fullCorrMatx}'
             )
         
-        print( "Saving estimate analysis...")
+        print( "Saving estimate results...")
         # Get formal errors.
         formalErrors = self.get_formal_error()
-        # Get residuals. 
-        residuals = self.get_residuals() 
+
+        ### Save residuals. 
+        self.save_residuals(
+            obsList= obsList,
+            fileDir= fileDir,
+            fileName= resFile
+        )
         
 
         ### Separate errors ( State - Harmonics - etc. )
+        # TODO: Atomize this like for saving residuals. 
         ### Add additional splits here when estimating additional parameters.
         # Auxiliary values.
         spacecraftNum   = len( self.environmentReference.spacecrafts )
@@ -474,8 +543,6 @@ class estimatorClass ():
         harmonicsFormalErr = np.column_stack(
             [ degrees, orders, cosineErrors, sineErrors ]
         )
-        
-
 
         ### Save values to file.
         description = (
@@ -494,7 +561,7 @@ class estimatorClass ():
             "------ Formatting Flags ------\n" 
             f"- FCORRMATX: {fullCorrMatx} \n" 
         )
-        with open( fileDir + analysisFileName, "w" ) as file:
+        with open( fileDir + errFile, "w" ) as file:
             # Write description
             for line in description.splitlines():
                 file.write( f"#{line}\n")
@@ -520,12 +587,12 @@ class estimatorClass ():
         if fullCorrMatx: 
             # Saves full correlation matrix instead. Note that the key does not
             # change. 
-            np.savez_compressed( file= fileDir + corrFileName,
+            np.savez_compressed( file= fileDir + corrFile,
                 halfMatx= correlation, size = size )
         else:
             # Saves only half matrix. 
             rows, cols = np.triu_indices( size )
-            np.savez_compressed( file= fileDir + corrFileName,
+            np.savez_compressed( file= fileDir + corrFile,
                 halfMatx= correlation[ rows, cols ], size = size )
 
             
