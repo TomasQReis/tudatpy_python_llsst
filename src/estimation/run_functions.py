@@ -523,6 +523,8 @@ class runSet ():
                     # Write run parameters and outcome. 
                     for i, values in enumerate( self.paramVals ):
                         # If large run duration gives info in hours. 
+                        # TODO: Give this in proper time units. More readable. 
+                        # (But more automatable? Maybe as a separate value)
                         if self.runDuration[i]/60 > 120: 
                             duration = self.runDuration[i] / 60**2
                             units = 'hrs'
@@ -535,7 +537,7 @@ class runSet ():
                             f'# - RUN {i + 1}\n'
                             f'# Parameters: {values}\n'
                             f'# Outcome: {self.runOutcome[i]}\n'
-                            f'# Duration: {duration} {units}')
+                            f'# Duration: {duration} {units}\n')
                         
                     # Write miscellaneous additions. 
                     if misc: 
@@ -900,10 +902,6 @@ class runSet ():
         if save: self.save_propagation() 
 
     def run_observations( self, save: bool= True ):
-        
-        for observation in self.obsList: 
-            # Initializes observations objects 
-            observation.initial_setup()
 
         # Merges observations into a single object. 
         self.obsMerged = merge_observations(
@@ -951,6 +949,7 @@ class runSet ():
         # Save correlation matrix. 
         self.estimator.save_estimation_analysis(
             fileDir= self.runPath,
+            obsList= self.obsList,
             analysisFileName= ANALYSISFILE,
             corrFileName= CORRMATXFILE,
             fullCorrMatx= fullCorrMatx
