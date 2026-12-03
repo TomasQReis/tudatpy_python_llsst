@@ -38,8 +38,7 @@ if __name__ == "__main__":
 
     currentSet = runSet(
         resultsPath= resultsDir,
-        inputPath= inputsDir + 'ref_sweep_input.yaml',
-        setNumForced= 20
+        inputPath= inputsDir + 'ref_sweep_input.yaml'
     )        
 
     currentSet.run_set()

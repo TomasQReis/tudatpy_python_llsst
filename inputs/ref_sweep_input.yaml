@@ -6,7 +6,6 @@ set_properties:
     - ref_env
     - step
   param_values:             # :list[ float ]
-    - 120.0
     - 60.0 
     - 30.0 
     - 10.0
@@ -16,7 +15,7 @@ set_properties:
 
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
-  est_degree: 5             # :int 
+  est_degree: 20             # :int 
   max_iters: 5              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 

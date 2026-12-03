@@ -6,7 +6,7 @@ set_properties:
     - ref_env
     - degree
   param_values:             # :list[ float ]
-    - 10 
+    - 5 
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -58,7 +58,7 @@ env_properties:
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 10               # :int
+    degree: 5               # :int
     custom_flag: 1          # :int (0,1)
     custom_file: models/gravity/gggrx_420l_formatted.csv          # :str (local path)
 
@@ -149,7 +149,7 @@ obs_properties:
       - graz
       - roci_A                   
 
-    interval: 20.0                     
+    interval: 60.0                     
     count_time: 10.0           
 
     noise_s: 0.0                
@@ -162,7 +162,7 @@ obs_properties:
       - graz
       - roci_B                 
 
-    interval: 20.0                    
+    interval: 60.0                    
     count_time: 10.0              
 
     noise_s: 0.0                      

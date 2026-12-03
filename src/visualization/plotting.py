@@ -1,6 +1,8 @@
 ### External library imports.
 from matplotlib import pyplot as plt
+from matplotlib import figure, axes
 from numpy.typing import NDArray
+import numpy as np
 
 ### Internal library imports. 
 from src.bodies.bodies import spacecraft
@@ -55,6 +57,11 @@ def generalized_plot_2d(
         title: str,
         xAxisLabel: str,
         yAxisLabel: str,
+        yScale: str= 'linear',
+        save: bool= True,
+        filePath: str= '',
+        show: bool= False,
+
         secondaryAxisKeys: list = None, # type: ignore
         secondaryAxisLabel: str = None, # type: ignore
 ):
@@ -89,6 +96,7 @@ def generalized_plot_2d(
     ax.legend()
     ax.set_xlabel(xAxisLabel)
     ax.set_ylabel(yAxisLabel)
+    ax.set_yscale(yScale)
     if ax2 is not None:
         ax2.set_ylabel(secondaryAxisLabel)
 
@@ -104,6 +112,67 @@ def generalized_plot_2d(
     
     fig.tight_layout()
 
-    plt.show()
+    if save: plt.savefig( fname= filePath )
+    if show: plt.show()
 
+# TODO: Can probably be made into a modular 2d plotting class. 
+def plot_rms(
+    rms: NDArray,
+    degrees: NDArray, 
+    title: str,
+    format: str= "dimensionless",
+    show: bool= False,
+    save: bool= True,
+    filePath: str= '',
+    logScale= True,
+    fig: figure.Figure | None= None,
+    ax: axes.Axes | None= None 
+    ):
+
+    unNormalizationArr = np.array( [ np.sqrt( 2*degree + 1 ) for
+            degree in degrees ] )
+
+    # Formats rms. 
+    match format:
+        case "dimensionless":  # Dimensionless.
+            plotVals = rms
+            yLabel = "RMS [-]"
+        case "geoid":       # Geoid Height 
+            
+            plotVals = self.referenceRadius * rms * unNormalizationArr
+            yLabel = "Geoid Height Amplitude [m]"
+        case "radial":      # Radial acceleration
+            plotVals = ( 
+                self.gravityParameter / self.referenceRadius**2 ) \
+                * rms * unNormalizationArr * 1e5
+            yLabel = "Acceleration Amplitude [mGal]"
+        case _:
+            raise ValueError(
+                "ERROR: Given format not recognized." \
+                "Valid formats: dimensionless, geoid, radial "
+            )
+    # Checks if plot inputs are being used. 
+    if not fig and not ax:
+        fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
+
+    assert ax is axes.Axes
+    assert fig is figure.Figure
+
+    ax.plot( degrees, plotVals )
     
+    # Set axis limits to show the extremes.
+    ax.grid()
+
+    # Labels
+    ax.set_xlabel( "Harmonic Degree" )
+    ax.set_xlim( left= -1, right= self.harmonicsDegree+1 )
+    ax.set_ylabel( ylabel= yLabel )
+    if logScale: ax.set_yscale( "log" )
+    ax.set_title( title )
+
+
+    if save: plt.savefig( fname= filePath )
+    if show: plt.show()
+    
+
+    return fig, ax
