@@ -37,6 +37,8 @@ INTEGRATIONFILE = "integration_parameters"
 
 # Estimation analysis paths 
 ANALYSISFILE    = "estimate_analysis.csv"
+RESIDFILE       = 'postfit_residials.csv'
+ERRFILE         = 'formal_error.csv'
 ERRORMAPFILE    = "error_map.png"
 CORRMATXFILE    = "correlation"
 CORRPLOTFILE    = 'correlation.png'
@@ -260,17 +262,18 @@ class analysisLibrary():
 
     def load_correlation( 
             self, 
-            corrFileName: str= CORRMATXFILE
+            corrFile: str= CORRMATXFILE,
+            corrSymm: bool= True
         ) -> None:
 
         # Correlation matrix file. 
-        corrFilePath = self.runDir + corrFileName + '.npz'
+        corrFilePath = self.runDir + corrFile + '.npz'
 
         # Load data. 
         data = np.load( corrFilePath )
 
         # If full correlation matrix, skip symmetry. 
-        if get_flags( filePath= self.runDir + ANALYSISFILE, flags= [CORRMATXFLAG] )[0]:
+        if not corrSymm:
             # Load full matrix. 
             self.size = data[ 'size' ]
             self.fullMatx = data[ 'halfMatx' ]

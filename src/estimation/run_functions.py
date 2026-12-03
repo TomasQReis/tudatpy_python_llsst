@@ -152,7 +152,7 @@ class runSet ():
             String with directory of folder, including / at the end. 
         '''
         # Folder path. 
-        outPath = path + prefix + f'{number}/'
+        outPath = path + prefix + f'{number:03d}/'
         # Create folder.
         Path( outPath ).mkdir( parents= True, exist_ok= True )
 
@@ -563,7 +563,7 @@ class runSet ():
                 pass
             case 'obs_properties': 
                 print( 'Observation properties sweep started...' )
-                self.observation_sweep()
+                #self.observation_sweep()
 
     ### Sweep options. 
     def estimation_sweep( self ):
@@ -763,7 +763,7 @@ class runSet ():
         self.runNum += 1
 
 
-    def observation_sweep( self ):
+    """ def observation_sweep( self ):
 
         # Make common elements. 
         self.make_spacecraft()
@@ -790,7 +790,7 @@ class runSet ():
                 value= value )
             
             self.run_observations()
-            self.run_estimation()
+            self.run_estimation() """
 
         
     # TODO: Might be deprecated with use of input yaml. 
@@ -950,8 +950,9 @@ class runSet ():
         self.estimator.save_estimation_analysis(
             fileDir= self.runPath,
             obsList= self.obsList,
-            analysisFileName= ANALYSISFILE,
-            corrFileName= CORRMATXFILE,
+            errFile= ERRFILE,
+            resFile= RESIDFILE,
+            corrFile= CORRMATXFILE,
             fullCorrMatx= fullCorrMatx
         )
 
@@ -990,7 +991,7 @@ class runSet ():
                                    multiArc= multiArc )
         analysis.plot_observation_density( title= "Observation Density", 
             degreeSlice= self.estimator.harmonicsDegreeEstimated + 20, save= True)
-        analysis.load_correlation( corrFileName= CORRMATXFILE )
+        analysis.load_correlation( corrFile= CORRMATXFILE, corrSymm= True )
         analysis.plot_correlation( title= 'Correlation Matrix', save= True )
 
     ### Saving methods for simulation results.
