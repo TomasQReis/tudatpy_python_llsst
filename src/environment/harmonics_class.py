@@ -5,6 +5,7 @@ from numpy.typing import NDArray
 
 import pyshtools as pysh
 import matplotlib.pyplot as plt
+from matplotlib import figure, axes
 
 # Tudat imports.
 
@@ -12,6 +13,38 @@ import matplotlib.pyplot as plt
 from src.environment.environment import environmentClass
 from src.estimation.estimator_class import \
     estimatorClass, get_coefficient_index, get_error_block_lines
+
+def format_rms(
+    format: str,
+    rms: NDArray,
+    degrees: NDArray,
+    refRadius: float,
+    gravParam: float,
+) -> tuple[ NDArray, str ]:
+    unNormalizationArr = np.array( [ np.sqrt( 2*degree + 1 ) for
+        degree in degrees ] )
+
+    # Formats rms. 
+    match format:
+        case "dimensionless":  # Dimensionless.
+            plotVals = rms
+            yLabel = "RMS [-]"
+        case "geoid":       # Geoid Height 
+            
+            plotVals = refRadius * rms * unNormalizationArr
+            yLabel = "Geoid Height Amplitude [m]"
+        case "radial":      # Radial acceleration
+            plotVals = ( 
+                gravParam / refRadius**2 ) \
+                * rms * unNormalizationArr * 1e5
+            yLabel = "Acceleration Amplitude [mGal]"
+        case _:
+            raise ValueError(
+                "ERROR: Given format not recognized." \
+                "Valid formats: dimensionless, geoid, radial "
+            )
+
+    return plotVals, yLabel
 
 
 def compare_harmonics( inputPath: str, refPath: str, title: str ):
@@ -297,17 +330,26 @@ class harmonicsClass ():
         self.cosCoeffs = self.cosCoeffs[:newCosIdx]
         self.sinCoeffs = self.sinCoeffs[:newSinIdx]
 
+    # TODO: This needs to be externalized. 
     def plot_rms( 
         self, 
         title: str,
+        degrees: NDArray | None = None,
+        rms: NDArray | None = None,
         format: str= "dimensionless",
-        show: bool= True,
-        logScale= True ):
+        show: bool= False,
+        save: bool= True,
+        filePath: str= '',
+        logScale= True,
+        fig: figure.Figure | None= None,
+        ax: axes.Axes | None= None 
+        ) -> tuple[ figure.Figure, axes.Axes ]:
 
         # Obtain dimensionless rms. 
-        degrees, rms = self.rms_per_degree()
+        if not degrees or not rms: degrees, rms = self.rms_per_degree()
+    
         unNormalizationArr = np.array( [ np.sqrt( 2*degree + 1 ) for
-        degree in degrees ] )
+            degree in degrees ] )
 
         # Formats rms. 
         match format:
@@ -328,13 +370,19 @@ class harmonicsClass ():
                     "ERROR: Given format not recognized." \
                     "Valid formats: dimensionless, geoid, radial "
                 )
+        # Checks if plot inputs are being used. 
+        if not fig and not ax:
+            fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
 
-        fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
+            # Set axis limits to show the extremes.
+            ax.grid()
+
+        assert ax is axes.Axes
+        assert fig is figure.Figure
 
         ax.plot( degrees, plotVals )
         
-        # Set axis limits to show the extremes.
-        ax.grid()
+        
 
         # Labels
         ax.set_xlabel( "Harmonic Degree" )
@@ -342,11 +390,11 @@ class harmonicsClass ():
         ax.set_ylabel( ylabel= yLabel )
         if logScale: ax.set_yscale( "log" )
         ax.set_title( title )
-        
 
-        self.rmsFig, self.rmsAx = fig, ax
+        if show: plt.show(); return None
+        if save: plt.savefig( fname= filePath ); return None
 
-        if show: plt.show()
+        return fig, ax
 
 class pyshtoolsClass ():
 

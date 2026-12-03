@@ -28,12 +28,14 @@ from src.estimation.estimator_class import estimatorClass
 from src.observations.observation_class import observationsClass, merge_observations
 from src.observations.n_way_doppler import oneWayDopplerObservationsClass
 
-from src.environment.harmonics_class import harmonicsClass, pyshtoolsClass
+from src.environment.harmonics_class import harmonicsClass, pyshtoolsClass, format_rms
 from src.environment.environment import convert_to_date, environmentClass
 from src.environment.moon_environment import moonEnvironment
 
 from src.estimation.analysis import *
 from src.estimation.input import yamlInput, CENTBODIES, OBSTYPES, INPUTFILENAME
+
+from src.visualization.plotting import generalized_plot_2d
 
 
 def match_name_body( names: list[ str ], bodies: list[ body ] ):
@@ -944,7 +946,7 @@ class runSet ():
             fileName= ESTIMATEFILE
         )
         
-    def run_analysis( self, fullCorrMatx: int= 0 ):
+    def run_analysis( self, corrSymm: bool= True ):
 
         # Save correlation matrix. 
         self.estimator.save_estimation_analysis(
@@ -953,20 +955,17 @@ class runSet ():
             errFile= ERRFILE,
             resFile= RESIDFILE,
             corrFile= CORRMATXFILE,
-            fullCorrMatx= fullCorrMatx
+            corrSymm= corrSymm
         )
 
-        # Save Correlation matrix flag.
-        self.runInfo['flags'].append( [ CORRMATXFLAG, fullCorrMatx ] )
-
         # Obtain difference between estimated and real harmonics.
-        harmonicsDelta = self.harmonicsReal.from_difference(
+        self.harmonicsDelta = self.harmonicsReal.from_difference(
             other= self.harmonicsEstimated
         )
         
         # Convert to pyshHarmonics
         pyshEstimated = pyshtoolsClass.from_harmonicsClass( self.harmonicsEstimated )
-        pyshDelta     = pyshtoolsClass.from_harmonicsClass( harmonicsDelta )
+        pyshDelta     = pyshtoolsClass.from_harmonicsClass( self.harmonicsDelta )
 
         # Plot and save estimated gravity anomaly. 
         # NOTE: Extends the degree to improve resolution. 
@@ -991,8 +990,82 @@ class runSet ():
                                    multiArc= multiArc )
         analysis.plot_observation_density( title= "Observation Density", 
             degreeSlice= self.estimator.harmonicsDegreeEstimated + 20, save= True)
-        analysis.load_correlation( corrFile= CORRMATXFILE, corrSymm= True )
+        analysis.load_correlation( corrFile= CORRMATXFILE, corrSymm= corrSymm )
         analysis.plot_correlation( title= 'Correlation Matrix', save= True )
+
+        # TODO: Isolate from run_analysis. 
+        # TODO: Atomize run_analysis. 
+        self.rms_analysis()
+
+    def rms_analysis( 
+        self,
+        save: bool= True,
+        plotCompare: bool= True,
+        savePlots: bool= True,
+        showPlots: bool= False,
+        rmsFormat: str= 'dimensionless'
+    ):
+
+        # Calculates rms per degree for real, estimated and difference.
+        realDegrees, realRms = self.harmonicsReal.rms_per_degree()
+        estDegrees, estRms = self.harmonicsEstimated.rms_per_degree()
+        deltaDegrees, deltaRms = self.harmonicsDelta.rms_per_degree()
+
+        # Formats other rms arrays to match size. 
+        estRmsFmtd = np.zeros( len( realDegrees ) )
+        deltaRmsFmtd = np.zeros( len( realDegrees ) )
+        estRmsFmtd[ :len(estDegrees) ] = estRms
+        deltaRmsFmtd[ :len(deltaDegrees) ] = deltaRms
+
+        # Stacks such that each column matches...
+        rmsArr = np.column_stack( [ realDegrees, realRms, estRms, deltaRms ] )
+
+        # Formatting and headers. 
+        fmt = [ "%5i", "%26.17e", "%26.17e", "%26.17e" ]
+        names = [ 'degree', 'real_rms', 'estimated_rms', 'delta_rms' ]
+        widths = [ 3, 26, 26, 26 ]
+        header = ','.join(
+            f"{name:>{width}}" for name, width in zip( names, widths )
+        )
+
+        # Saves.
+        if save: np.savetxt(
+            fname= self.runPath + RMSFILE,
+            X= rmsArr,
+            fmt= fmt,
+            header= header
+        )
+
+        # Plot comparison.
+        if plotCompare: 
+            realRmsPlot, yLabel = format_rms( 
+                format= rmsFormat, rms= realRms, degrees= realDegrees, 
+                refRadius= self.harmonicsReal.referenceRadius,
+                gravParam= self.harmonicsReal.gravityParameter
+            )
+            estRmsPlot, _ = format_rms( 
+                format= rmsFormat, rms= estRms, degrees= estDegrees, 
+                refRadius= self.harmonicsEstimated.referenceRadius,
+                gravParam= self.harmonicsEstimated.gravityParameter
+            ) 
+            # NOTE: Will need to change if grav parameter also estimated. 
+            deltaRmsPlot, _ = format_rms( 
+                format= rmsFormat, rms= deltaRms, degrees= deltaDegrees, 
+                refRadius= self.harmonicsEstimated.referenceRadius,
+                gravParam= self.harmonicsEstimated.gravityParameter
+            )
+            yDict = { 'Real Rms': realRmsPlot, 'Estimated Rms': estRmsPlot,
+                      'Delta Rms': deltaRmsPlot }
+            xDict = { 'Real Rms': realDegrees, 'Estimated Rms': estDegrees,
+                      'Delta Rms': deltaDegrees }
+            
+            # TODO: Use standard plotting function from visualization. 
+            generalized_plot_2d( xVariables= xDict, yVariables= yDict,
+                title= 'Rms Comparison Plot', xAxisLabel= 'Degree',
+                yAxisLabel= yLabel, yScale= 'log', save= savePlots, 
+                show= showPlots, filePath= self.runPath + 'rms_comparison.png' 
+                )
+            
 
     ### Saving methods for simulation results.
     def save_propagation( self ):
@@ -1017,69 +1090,8 @@ class runSet ():
         )
 
     def save_estimation_results( self ): pass 
+
  
-    """ def run_set( 
-            self, 
-            runPrefix: str= RUNPREFIX, 
-            setPrefix: str= SETPREFIX,
-            **kwargs ): 
-
-            
-
-            # Common elements in set. Specific to children classes.
-            self.run_common( **kwargs )
-
-            # Iterate through parameters.  
-            for parameters in self.setParamsList:
-
-                # Create run folder.
-                self.runPath = self.make_folder( path= self.setPath, prefix= runPrefix,
-                                                number= self.runNum + 1)
-
-                # Start counting time. 
-                startTime = time.process_time()
-                
-                # Catch exceptions to run attempts.
-                try:
-
-                    # Children classes single run function.
-                    self.run_single( parameters, **kwargs )
-
-                    # Save run info. 
-                    self.save_run_info()
-
-                    # Saves run as success.
-                    self.runOutcome.append( 1 )
-                    # End counting and save. 
-                    self.runDuration.append( time.process_time() - startTime )
-
-                    # Increase run number. 
-                    self.runNum += 1
-
-                except Exception:
-                    exceptionFile = self.setPath + f'crash_log_{self.runNum+1}.txt'
-                    # Crash log. 
-                    with open(exceptionFile, 'w') as file:
-                        file.write(f'Run failed at {datetime.now():%Y-%m-%d %H:%M:%S}\n') 
-                        traceback.print_exc( file= file )
-
-                    print( f"Run {self.runNum + 1} failed. See crash log.")
-                    # Saves run as failed.
-                    self.runOutcome.append( 0 )
-                    # End counting and save. 
-                    self.runDuration.append( time.process_time() - startTime )
-
-                    # Increase run number. 
-                    self.runNum += 1
-
-                    continue
-
-            # Save set info.
-            self.save_set_info() """
-        
-    def run_common( self, **kwargs ): pass # Specific to children classes.
-
-    def run_single( self, parameters, **kwargs ): pass # Specific to children classes. 
 
 """ 
 class noiseSet ( runSet ):

@@ -43,6 +43,7 @@ ERRORMAPFILE    = "error_map.png"
 CORRMATXFILE    = "correlation"
 CORRPLOTFILE    = 'correlation.png'
 CORRMATXFLAG    = 'FCORRMATX'
+RMSFILE         = 'final_rms.csv'
 
 
 # NOTE: AI-made but verified. 

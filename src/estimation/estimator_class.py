@@ -471,7 +471,7 @@ class estimatorClass ():
             resFile: str= RESIDFILE,
             errFile: str= ERRFILE, 
             corrFile: str= "correlation",
-            fullCorrMatx: int= 0,
+            corrSymm: bool= True,
         ) -> None:
         """Saves formal errors resulting from propagation. Takes in file directory
         and (Optional) file name.
@@ -481,12 +481,6 @@ class estimatorClass ():
             corrFile (str): OPTIONAL. Correlation matrix file. No file extension. Defaults to "correlation".  
             fullCorrMatx (int): =1 for saving full correlation matrix. WARNING: Can be memory intensive. Accepts 1 or 0. 
         """
-
-        # Value check for fullCorrMatx flag:
-        if type( fullCorrMatx ) is not int:
-            raise ValueError (
-                f'fullCorrMatx should be an integer. Got: {fullCorrMatx}'
-            )
         
         print( "Saving estimate results...")
         # Get formal errors.
@@ -558,8 +552,6 @@ class estimatorClass ():
             "residuals of all spacecraft. Ordered the same way as in block A. \n" 
             "- Block D contains the initial state residuals for the harmonic\n" 
             "coefficients. Ordered in the same way as in block A. \n\n"
-            "------ Formatting Flags ------\n" 
-            f"- FCORRMATX: {fullCorrMatx} \n" 
         )
         with open( fileDir + errFile, "w" ) as file:
             # Write description
@@ -584,9 +576,8 @@ class estimatorClass ():
         # Size of correlation matrix. 
         size = np.shape( correlation )[0]
         
-        if fullCorrMatx: 
-            # Saves full correlation matrix instead. Note that the key does not
-            # change. 
+        if not corrSymm: 
+            # Saves full correlation matrix if not symmetrical. 
             np.savez_compressed( file= fileDir + corrFile,
                 halfMatx= correlation, size = size )
         else:
