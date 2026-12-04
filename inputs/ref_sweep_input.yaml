@@ -10,12 +10,11 @@ set_properties:
     - 30.0 
     - 10.0
     - 5.0
-    - 2.5 
 
 
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
-  est_degree: 10             # :int 
+  est_degree: 20             # :int 
   max_iters: 5              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
@@ -46,11 +45,11 @@ env_properties:
 
   # == REALITY ==
   real_env:
-    step: 0.5              # :float
+    step: 1.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 20               # :int
+    degree: 30               # :int
     custom_flag: 1          # :int (0 or 1)
     custom_file: models/gravity/gggrx_420l_formatted.csv        # :str (local path)
 
@@ -58,11 +57,11 @@ env_properties:
 
   # == REFERENCE ==
   ref_env:
-    step: 60.0              # :float
+    step: 5.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 10               # :int
+    degree: 20               # :int
     custom_flag: 1          # :int (0,1)
     custom_file: models/gravity/gggrx_420l_formatted.csv          # :str (local path)
 
@@ -145,7 +144,7 @@ obs_properties:
     count_time: 5.0         # :float
 
     noise_s: 0.0            # :float
-    weight_s: 0.0           # :float
+    weight_s: 0.000001          # :float
 
   obs_2:
     name: sst_2             # :str
@@ -158,7 +157,7 @@ obs_properties:
     count_time: 5.0         # :float
 
     noise_s: 0.0            # :float
-    weight_s: 0.0           # :float
+    weight_s: 0.000001           # :float
 
   obs_3:
     name: dsn_1                            
@@ -171,7 +170,7 @@ obs_properties:
     count_time: 10.0           
 
     noise_s: 0.0                
-    weight_s: 0.0
+    weight_s: 0.0003
 
   obs_4:
     name: dsn_2                           
@@ -184,7 +183,7 @@ obs_properties:
     count_time: 10.0              
 
     noise_s: 0.0                      
-    weight_s: 0.0
+    weight_s: 0.0003
 
   obs_5:
     name: dsn_3                            
@@ -197,7 +196,7 @@ obs_properties:
     count_time: 10.0           
 
     noise_s: 0.0                
-    weight_s: 0.0
+    weight_s: 0.0003
 
   obs_6:
     name: dsn_4                           
@@ -210,7 +209,7 @@ obs_properties:
     count_time: 10.0              
 
     noise_s: 0.0                      
-    weight_s: 0.0
+    weight_s: 0.0003
 
   obs_7:
     name: dsn_3                            
@@ -223,7 +222,7 @@ obs_properties:
     count_time: 10.0           
 
     noise_s: 0.0                
-    weight_s: 0.0
+    weight_s: 0.0003
 
   obs_8:
     name: dsn_4                           
@@ -236,6 +235,6 @@ obs_properties:
     count_time: 10.0              
 
     noise_s: 0.0                      
-    weight_s: 0.0
+    weight_s: 0.0003
 
 

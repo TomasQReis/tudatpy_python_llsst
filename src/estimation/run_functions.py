@@ -496,8 +496,8 @@ class runSet ():
             
         # Creates estimator object. 
         self.estimator = estimatorClass(
-            environmentReal= self.envReal,
-            environmentReference= self.envRef,
+            envReal= self.envReal,
+            envRef= self.envRef,
 
             degreeEstimated= self.estimationProperties[ 'est_degree' ],
 
@@ -1004,6 +1004,10 @@ class runSet ():
             observationList= self.obsList
         )
 
+        
+        # Simulates observations and saves observation collection. 
+        self.obsCollection = self.obsMerged.simulate_observation()
+
         # NOTE:: Applies to estimator, not used in observations. 
         # Applies weighing factor to observations. 
         for observation in self.obsList:
@@ -1016,9 +1020,6 @@ class runSet ():
                     )
                 )
 
-        # Simulates observations and saves observation collection. 
-        self.obsCollection = self.obsMerged.simulate_observation()
-
         if save: self.save_observations()
             
     def run_estimation( self, printOutput: bool= False, save: bool= False ): 
@@ -1029,7 +1030,9 @@ class runSet ():
             observationModelSettings= self.obsMerged.observationModelSettings,
             observationCollection= self.obsCollection,
             covarianceAnalysis= True,
-            printEstimationOutput= printOutput
+            printEstimationOutput= printOutput,
+            aprioriCov= True,
+            kaulaParam= 10**-5
         )
         self.harmonicsEstimated = harmonicsClass.from_estimator(
             estimator= self.estimator
@@ -1077,7 +1080,7 @@ class runSet ():
 
 
         ### TODO: This sucks, needs to be done via input file. 
-        if self.estimator.environmentReal.arcNumber > 1: multiArc = True
+        if self.estimator.envReal.arcNumber > 1: multiArc = True
         else: multiArc = False
         ###
 
