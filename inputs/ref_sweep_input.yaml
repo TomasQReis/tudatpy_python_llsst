@@ -6,6 +6,7 @@ set_properties:
     - ref_env
     - step
   param_values:             # :list[ float ]
+    - 60.0
     - 30.0 
     - 10.0
     - 5.0
