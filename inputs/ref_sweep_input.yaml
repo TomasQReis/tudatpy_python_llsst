@@ -6,7 +6,6 @@ set_properties:
     - ref_env
     - step
   param_values:             # :list[ float ]
-    - 60.0
     - 30.0 
     - 10.0
     - 5.0
@@ -15,7 +14,7 @@ set_properties:
 
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
-  est_degree: 20             # :int 
+  est_degree: 15             # :int 
   max_iters: 5              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
@@ -62,7 +61,7 @@ env_properties:
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 20               # :int
+    degree: 15               # :int
     custom_flag: 1          # :int (0,1)
     custom_file: models/gravity/gggrx_420l_formatted.csv          # :str (local path)
 
