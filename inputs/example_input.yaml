@@ -2,12 +2,11 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - env_properties
-    - ref_env
-    - degree
+    - sc_properties
+    - sc_1: sma
+    - sc_2: sma
   param_values:             # :list[ float ]
-    - 5 
-    - 10
+    - 2500.0
 
 
 # ===== ESTIMATION PROPERTIES =====
