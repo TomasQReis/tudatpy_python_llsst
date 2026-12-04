@@ -422,6 +422,8 @@ class analysisLibrary():
 
         if save: fig.savefig( fname= self.runDir + fname)
         if show: plt.show()
+
+        plt.close()
         
     def plot_correlation( \
         self,
@@ -449,3 +451,5 @@ class analysisLibrary():
 
         if save: fig.savefig( fname= self.runDir + fileName)
         if show: plt.show()
+
+        plt.close()
