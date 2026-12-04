@@ -7,6 +7,7 @@ set_properties:
     - degree
   param_values:             # :list[ float ]
     - 5 
+    - 10
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -54,7 +55,7 @@ env_properties:
 
   # == REFERENCE ==
   ref_env:
-    step: 60.0              # :float
+    step: 5.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
@@ -99,22 +100,35 @@ sc_properties:
 
 # == GROUND STATIONS ==
 gs_properties:
-  gs_num: 1
+  gs_num: 3
 
   gs_1:
-    name: graz              # :str
+    name: DSS-14             # :str
     parent: Earth           # :str (Parent Body)
     position:               # :list[ float ] (Cartesian position)
-      - 4194426.1
-      - 1162694.5
-      - 4647246.9                 
-
+      - 0.0
+      - 0.0
+      - 0.0   
+  gs_2:
+    name: DSS-43             # :str
+    parent: Earth           # :str (Parent Body)
+    position:               # :list[ float ] (Cartesian position)
+      - 0.0
+      - 0.0
+      - 0.0   
+  gs_3:
+    name: DSS-63             # :str
+    parent: Earth           # :str (Parent Body)
+    position:               # :list[ float ] (Cartesian position)
+      - 0.0
+      - 0.0
+      - 0.0   
 
 # ===== OBSERVATIONS PROPERTIES =====
 obs_properties:
-  obs_num: 4
+  obs_num: 6
 
-  obs_margin: 3600.0            
+  obs_margin: 1800.0            
 
   obs_1:
     name: sst_1             # :str
@@ -146,10 +160,10 @@ obs_properties:
     name: dsn_1                            
     type: one_way_dopp        
     link_ends: 
-      - graz
+      - DSS-14
       - roci_A                   
 
-    interval: 60.0                     
+    interval: 20.0                     
     count_time: 10.0           
 
     noise_s: 0.0                
@@ -159,13 +173,38 @@ obs_properties:
     name: dsn_2                           
     type: one_way_dopp                       
     link_ends: 
-      - graz
+      - DSS-14
       - roci_B                 
 
-    interval: 60.0                    
+    interval: 20.0                    
     count_time: 10.0              
 
     noise_s: 0.0                      
     weight_s: 0.0
 
+  obs_5:
+    name: dsn_3                            
+    type: one_way_dopp        
+    link_ends: 
+      - DSS-43
+      - roci_A                   
+
+    interval: 20.0                     
+    count_time: 10.0           
+
+    noise_s: 0.0                
+    weight_s: 0.0
+
+  obs_6:
+    name: dsn_4                           
+    type: one_way_dopp                       
+    link_ends: 
+      - DSS-43
+      - roci_B                 
+
+    interval: 20.0                    
+    count_time: 10.0              
+
+    noise_s: 0.0                      
+    weight_s: 0.0
 

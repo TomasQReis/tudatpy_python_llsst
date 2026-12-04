@@ -149,7 +149,7 @@ class groundStation (body):
             groundStationSettings (GroundStationSettings) : Object containing ground station settings.
         """
         # Checks whether station is defined as a standard DSN antenna (dss_<int>)
-        DSS_PATERN = re.compile( r'dss_(\d+)' )
+        DSS_PATERN = re.compile( r'DSS-(\d+)' )
         if DSS_PATERN.fullmatch( self.name ):
             # Returns settings for DSN station. 
             stationSettings = dsn_station( station_name= self.name )

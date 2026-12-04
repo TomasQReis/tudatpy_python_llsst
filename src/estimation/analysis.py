@@ -37,7 +37,7 @@ INTEGRATIONFILE = "integration_parameters"
 
 # Estimation analysis paths 
 ANALYSISFILE    = "estimate_analysis.csv"
-RESIDFILE       = 'postfit_residials.csv'
+RESIDFILE       = 'postfit_residuals.csv'
 ERRFILE         = 'formal_error.csv'
 ERRORMAPFILE    = "error_map.png"
 CORRMATXFILE    = "correlation"
