@@ -16,9 +16,10 @@ from src.observations.observation_class import \
     merge_observations, observationsClass, ObservationModelSettings
 from src.estimation.analysis import ANALYSISFILE, RESIDFILE, ERRFILE
 
+
 ### External imports.
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 from typing import Sequence
 
 
@@ -70,12 +71,27 @@ def get_error_block_lines( filePath: str, blockName: str= "Block B",
         raise ValueError( f"No data found for '{blockName}' in {filePath}" )
     return lines
 
+def kaula_power_rule ( maxDegree: int,
+                       kaulaParam: float= 10**-5 ):
+    """Calculates the rms per degree according to the Kaula power rule.
+    Starts at degree 2. """
+    
+    # Array of degrees considered. 
+    degrees = np.arange( 2, step= 1, stop= maxDegree+1 )
+
+    # Sigma values. 
+    sigmaVals = np.array( [ kaulaParam/degree**2 for degree in np.arange( 
+        2, stop= maxDegree + 1, step= 1, dtype= int ) ] ) 
+    # Sigma squared values. 
+    sigmaSqrdVals = sigmaVals**2
+
+    return degrees, sigmaVals, sigmaSqrdVals
 
 class estimatorClass ():
     def __init__(
         self,
-        environmentReal: environmentClass,
-        environmentReference: environmentClass,
+        envReal: environmentClass,
+        envRef: environmentClass,
 
         degreeEstimated: int= 5,
 
@@ -84,11 +100,11 @@ class estimatorClass ():
     ) -> None:
 
         # Avoids conflicting systemOfBodies between environments. 
-        if environmentReal is environmentReference:
-            raise ValueError( "environmentReal and environmentReference must be separate instances." )
+        if envReal is envRef:
+            raise ValueError( "envReal and envRef must be separate instances." )
         
-        self.environmentReal   = environmentReal
-        self.environmentReference  = environmentReference
+        self.envReal   = envReal
+        self.envRef  = envRef
 
         if degreeEstimated <= 2: raise ValueError(
             f"Estimated degree below minimum: {degreeEstimated} should be > 2."
@@ -111,14 +127,14 @@ class estimatorClass ():
         '''
 
         ### Propagate reality 
-        self.environmentReal.make_propagation_settings(
+        self.envReal.make_propagation_settings(
             dependentVariables= dependentVariables,
 
             keepEnvironment= True,
         )
 
         # Save propagation results. 
-        self.environmentReal.propagate()
+        self.envReal.propagate()
 
     def set_initial_state_offset(
         self,
@@ -135,23 +151,23 @@ class estimatorClass ():
 
         # Match initial state offset to number of spacecraft. 
         initialStateOffset = np.tile( initialStateOffset, 
-                                      len( self.environmentReal.spacecrafts ) )
+                                      len( self.envReal.spacecrafts ) )
 
         # Create empty initialStatesArray.
         initialStatesArray = np.empty( ( 0 , np.size( initialStateOffset ) ) )
         
         # Reality states (Single arc)
-        realStates = self.environmentReal.get_states()[0]
+        realStates = self.envReal.get_states()[0]
         
         # Find states at initial arctimes. (Or closest time)
         # NOTE: This will for sure be a source of error if they mismatch!!
-        referenceArcs = self.environmentReference.arcNumber
+        referenceArcs = self.envRef.arcNumber
         # If reference environment is multi-arc. 
         if referenceArcs > 1: 
 
-            for arc in range( self.environmentReference.arcNumber ):
+            for arc in range( self.envRef.arcNumber ):
                     
-                arcStartEpoch = self.environmentReference.arcEpochs[ arc ]
+                arcStartEpoch = self.envRef.arcEpochs[ arc ]
                 arcStartIndex = ( np.abs( realStates[:,0] - arcStartEpoch )).argmin()
                 arcStartState = realStates[ arcStartIndex, 1: ] + initialStateOffset
 
@@ -165,7 +181,7 @@ class estimatorClass ():
             initialStatesArray = realStates[ 0, 1: ] + initialStateOffset
         
         ### Estimation environment settings. 
-        self.environmentReference.make_propagation_settings(
+        self.envRef.make_propagation_settings(
             dependentVariables= dependentVariables,
             
             importInitialStates= True,
@@ -181,11 +197,11 @@ class estimatorClass ():
         ### Args:
             simTime (float): New simulation time, given in seconds. '''
 
-        newEndEpoch = self.environmentReal.simStartEpoch + simTime
+        newEndEpoch = self.envReal.simStartEpoch + simTime
 
         # Give new attribute value.
-        self.environmentReal.simEndEpoch = newEndEpoch
-        self.environmentReference.simEndEpoch = newEndEpoch
+        self.envReal.simEndEpoch = newEndEpoch
+        self.envRef.simEndEpoch = newEndEpoch
 
 
     def make_observations ( 
@@ -221,6 +237,8 @@ class estimatorClass ():
             observationCollection: ObservationCollection,
             printEstimationOutput: bool= True,
             covarianceAnalysis: bool= False,
+            aprioriCov: bool= False,
+            kaulaParam: float= 10**-5
     ):
         ''' Sets up and runs the parameter estimation on the reference
         environment, using the stored observation collection.
@@ -246,31 +264,32 @@ class estimatorClass ():
         ### Estimation parameters.
         # Initial state. 
         estimationParameters = dynamics.parameters_setup.initial_states(
-            propagator_settings= self.environmentReference.arcPropagationSettings,
-            bodies= self.environmentReference.systemOfBodies
+            propagator_settings= self.envRef.arcPropagationSettings,
+            bodies= self.envRef.systemOfBodies
         )
 
         # Uses input max degree if passed.
         if self.harmonicsDegreeEstimated: 
             # Checks that input degree is not higher than available in environment. 
-            if self.harmonicsDegreeEstimated > self.environmentReference.harmonicsMaxDegree:
+            if self.harmonicsDegreeEstimated > self.envRef.harmonicsMaxDegree:
                 print("WARNING!: Requested degree larger than reference.\n"\
                 "Using reference degree instead...")
-                estimatedDegreeOrder = self.environmentReference.harmonicsMaxDegree
+                estimatedDegreeOrder = self.envRef.harmonicsMaxDegree
+                self.harmonicsDegreeEstimated = estimatedDegreeOrder
             else: 
                 estimatedDegreeOrder = self.harmonicsDegreeEstimated
         
 
         # Harmonic coefficients. 
         estimationParameters.append( dynamics.parameters_setup.spherical_harmonics_c_coefficients (
-            body= self.environmentReference.frameOriginBody,
+            body= self.envRef.frameOriginBody,
             maximum_degree= estimatedDegreeOrder,
             maximum_order= estimatedDegreeOrder,
             minimum_degree= 2,
             minimum_order= 0 
         ) )
         estimationParameters.append( dynamics.parameters_setup.spherical_harmonics_s_coefficients (
-            body= self.environmentReference.frameOriginBody,
+            body= self.envRef.frameOriginBody,
             maximum_degree= estimatedDegreeOrder,
             maximum_order= estimatedDegreeOrder,
             minimum_degree= 2,
@@ -280,31 +299,21 @@ class estimatorClass ():
         ### Create parameter set. 
         parameterSet = dynamics.parameters_setup.create_parameter_set(
             parameter_settings= estimationParameters,
-            bodies= self.environmentReference.systemOfBodies
+            bodies= self.envRef.systemOfBodies
         )
 
         ### Create estimator.
         estimator = estimation.estimation_analysis.Estimator(
-            bodies= self.environmentReference.systemOfBodies,
+            bodies= self.envRef.systemOfBodies,
             estimated_parameters= parameterSet,
             observation_settings= observationModelSettings,
-            propagator_settings= self.environmentReference.arcPropagationSettings,
+            propagator_settings= self.envRef.arcPropagationSettings,
             integrate_on_creation= False
         )
 
-        ### TODO: GET THIS OUT OF HERE. STATE APRIORI INVERSE DEFINITION ###
-
-        """ sigmaPos, sigmaVel = 1e3, 1.0
-        stateDiag = np.tile( [ sigmaPos**-2 ]*3 + [ sigmaVel**-2 ]*3, 
-                            len( self.environmentReal.spacecrafts ) * 
-                            self.environmentReference.arcNumber )
-        totalHarmCoeffs = sum( get_coefficient_index( degree= self.harmonicsDegreeEstimated ) )
-        inverseApriori = np.diag( np.concatenate( ( stateDiag ,
-                                    np.zeros( totalHarmCoeffs ) )
-                                    )
-                                ) """
-
-        ### ------------------------------------------------------------- ###
+        if aprioriCov:
+            self.get_apriori_invCovMatx( kaulaParam= kaulaParam )
+        else: self.aprioriCovMatx = []
 
         # Estimator settings.
         estimatorSettings = estimation.estimation_analysis.EstimationInput(
@@ -312,12 +321,14 @@ class estimatorClass ():
             convergence_checker= estimation.estimation_analysis.estimation_convergence_checker(
                 maximum_iterations= self.maxIterations,
                 minimum_residual_change= self.maxResidual
-            )
+            ),
+            inverse_apriori_covariance= self.aprioriCovMatx,
+            apply_apriori_parameter_deviation= True
         )
 
         estimatorSettings.define_estimation_settings(
             print_output_to_terminal= printEstimationOutput,
-            condition_number_warning_each_iteration= printEstimationOutput
+            condition_number_warning_each_iteration= printEstimationOutput,
         )
         
 
@@ -329,7 +340,10 @@ class estimatorClass ():
         ### Perform covariance analysis. 
         if covarianceAnalysis: 
             # Initialize input.
-            covarianceInput = CovarianceAnalysisInput( observationCollection )
+            covarianceInput = CovarianceAnalysisInput( 
+                observations_and_times= observationCollection,
+                inverse_apriori_covariance= self.aprioriCovMatx 
+            )
 
             # Add analysis methods. 
             covarianceInput.define_covariance_settings(
@@ -362,6 +376,49 @@ class estimatorClass ():
 
         return values, epochs 
 
+    def get_apriori_invCovMatx( 
+        self,
+        kaulaParam: float,
+        positionSigma: float= 1e6,
+        velocitySigma: float= 1.0
+    ) -> None: 
+        '''Generates an a priori inverse covariance matrix for use in estimation. 
+        Uses Kaula rule to create the matrix and applies position and velocity
+        uncertainty values (Sigma).
+        
+        '''
+        # Repeated set of initial state diagonal values.
+        posDiag = [ 1/positionSigma**2 ] * 3
+        velDiag = [ 1/velocitySigma**2 ] * 3
+        posDiag.extend( velDiag )
+
+        posVelDiag = np.array( posDiag )
+
+        # Number of arcs and spacecraft for initial state values. 
+        stateTiles = len( self.envRef.spacecrafts ) * self.envRef.arcNumber  
+        stateDiag = np.tile( A= posVelDiag, reps= stateTiles )
+
+        # Kaula rule for coefficients up to degree. 
+        degrees, _, stokesSigmaSqrd = kaula_power_rule(
+            maxDegree= self.harmonicsDegreeEstimated,
+            kaulaParam= kaulaParam
+        )
+
+        # Create diagonals for cosine and sine coefficients. 
+        # Assumes minimum degree 2. 
+        cosDiag = []
+        sinDiag = []
+        # Sweeps from degree 2 to estimated degree. 
+        for i in range( len( degrees ) ):
+            cosDiag.extend( [ 1/stokesSigmaSqrd[i] ] * ( 3 + i ) )
+            sinDiag.extend( [ 1/stokesSigmaSqrd[i] ] * ( 2 + i ) )
+
+        cosDiag.extend( sinDiag )
+        stokesDiag = np.array( cosDiag )
+
+        self.aprioriCovMatx= np.diag( 
+            np.append( arr= stateDiag, values= stokesDiag ))
+
     def get_final_estimates( self ):
             """Isolates final parameters from estimation. Splits into initial states,
             cosine coefficients and sine coefficients (...)."""
@@ -369,8 +426,8 @@ class estimatorClass ():
             finalParameters = self.estimationOutput.final_parameters
     
             # Index of last estimated state element.
-            initialStateIdx = 6 * ( len(self.environmentReference.spacecrafts) * 
-                                   self.environmentReference.arcNumber )
+            initialStateIdx = 6 * ( len(self.envRef.spacecrafts) * 
+                                   self.envRef.arcNumber )
     
             # Index for last cosine and sine coefficients. 
             cosIdxSolo, sinIdxSolo = get_coefficient_index ( degree= self.harmonicsDegreeEstimated )
@@ -384,8 +441,8 @@ class estimatorClass ():
     
             # Re-formats initial states into a per-arc format.
             # (Each arc is a row of the array)
-            nSC = len( self.environmentReal.spacecrafts )
-            nArcs = self.environmentReference.arcNumber
+            nSC = len( self.envReal.spacecrafts )
+            nArcs = self.envRef.arcNumber
             initialStateInRows = np.reshape( initialStates, (nSC * nArcs, 6) )
             initialStatePerArc = np.hstack( [initialStateInRows[i*nArcs:(i+1)*nArcs] for i in range(nSC)] )
     
@@ -405,7 +462,6 @@ class estimatorClass ():
         self.estimationOutput.save_to_binary(  # type: ignore
             path= filePath 
         )
-
 
     def save_residuals( 
         self, 
@@ -464,6 +520,7 @@ class estimatorClass ():
             fmt= fmt 
         )
 
+    # TODO: Might need a refactor. 
     def save_estimation_analysis( 
             self, 
             fileDir: str, 
@@ -498,8 +555,8 @@ class estimatorClass ():
         # TODO: Atomize this like for saving residuals. 
         ### Add additional splits here when estimating additional parameters.
         # Auxiliary values.
-        spacecraftNum   = len( self.environmentReference.spacecrafts )
-        arcNum          = self.environmentReference.arcNumber
+        spacecraftNum   = len( self.envRef.spacecrafts )
+        arcNum          = self.envRef.arcNumber
         cosIndx, sinIndx= get_coefficient_index( self.harmonicsDegreeEstimated )
         harmonicsIndx   = sum( [ cosIndx, sinIndx ] )
 
@@ -586,9 +643,7 @@ class estimatorClass ():
             np.savez_compressed( file= fileDir + corrFile,
                 halfMatx= correlation[ rows, cols ], size = size )
 
-            
     def load_results( self, filePath: str ):
-        
         self.estimationOutput.load_from_binary( # type: ignore
             path= filePath
         )
