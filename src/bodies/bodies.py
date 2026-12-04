@@ -3,11 +3,13 @@ from src.auxiliary.math_functions import *
 
 ### External library imports.
 import numpy as np
+import re
 from numpy.typing import NDArray
 
 ### Tudat imports. 
 import tudatpy.dynamics as dynamics
-from tudatpy.dynamics.environment_setup.ground_station import GroundStationSettings
+from tudatpy.dynamics.environment_setup.ground_station import \
+    dsn_station, basic_station, GroundStationSettings
 
 ### Base bodies class.
 class body:
@@ -146,10 +148,20 @@ class groundStation (body):
         Returns:
             groundStationSettings (GroundStationSettings) : Object containing ground station settings.
         """
-        return dynamics.environment_setup.ground_station.basic_station(
-            self.name,
-            self.position
-        )
+        # Checks whether station is defined as a standard DSN antenna (dss_<int>)
+        DSS_PATERN = re.compile( r'dss_(\d+)' )
+        if DSS_PATERN.fullmatch( self.name ):
+            # Returns settings for DSN station. 
+            stationSettings = dsn_station( station_name= self.name )
+
+        else: 
+            # Return basic station settings. 
+            stationSettings = basic_station( 
+                station_name= self.name,
+                station_nominal_position= self.position 
+            )
+
+        return stationSettings
 
         
         
