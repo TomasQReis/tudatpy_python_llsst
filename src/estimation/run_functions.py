@@ -279,7 +279,8 @@ class runSet ():
             if sc[ 'leader' ]: scObject.set_distance_from_co_orbiting(
                 distance= sc[ 'leader_dist' ]
             )
-            self.scList.append( sc )
+            
+            self.scList.append( scObject )
 
     def make_ground_stations( self ) -> None:
         ''' Creates a list of groundStation objects and assigns them to a
