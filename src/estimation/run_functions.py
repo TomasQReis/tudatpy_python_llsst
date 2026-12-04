@@ -200,7 +200,7 @@ class runSet ():
         self.centralBody, self.envProperties = self.inputData.get_environment()
 
         # Spacecraft properties.
-        self.scProperties = self.inputData.get_spacecraft()
+        self.scPropertiesList = self.inputData.get_spacecraft()
 
         # Ground station properties. 
         self.gsProperties = self.inputData.get_ground_stations()
@@ -219,8 +219,7 @@ class runSet ():
     def make_spacecraft( 
             self, 
             varying: bool= False,
-            varyingSC: list[ str ] | None = None,
-            varyingParameter: str | None = '', 
+            varyingParameter: dict | None = None, 
             value: float= 0.0 
         ) -> None:
         ''' Creates a list of spacecraftClass objects and assigns them to a 
@@ -259,21 +258,26 @@ class runSet ():
         self.scList = []
 
         # Iterate through list and create spacecraft. 
-        for scProp in self.scProperties:
-            if varying and scProp[ 'name' ] in varyingSC:
-                # Checks if parameter is initial keplerian state value. 
-                if varyingParameter in scProp[ 'init_kep_state' ].keys():
-                    scProp[ 'init_kep_state' ][ varyingParameter ] = value
-                else: scProp[ varyingParameter ] = value
+        # Sweeps through individual spacecraft. 
+        for sc in self.scPropertiesList:
+            # Applies value if matching spacecraft name.
+            # NOTE: Assumes same value is applied to all parameters. 
+            if varying:
+                assert( varyingParameter is not None )
+                # Varying parameter keys will be names of observation.
+                if sc[ 'name' ] in varyingParameter.keys():
+                    # Matches the desired parameter. 
+                    sc[ varyingParameter[ sc['name'] ] ] = value
 
-            sc =  spacecraft(
-                    name= scProp[ 'name' ],
-                    mass= scProp[ 'mass' ],
-                    keplerianElems= scProp[ 'init_kep_state' ]
+            scObject =  spacecraft(
+                    name= sc[ 'name' ],
+                    mass= sc[ 'mass' ],
+                    keplerianElems= sc[ 'init_kep_state' ]
                 )
+            
             # If follower, sets required distance from co-orbiting. 
-            if scProp[ 'leader' ]: sc.set_distance_from_co_orbiting(
-                distance= scProp[ 'leader_dist' ]
+            if sc[ 'leader' ]: scObject.set_distance_from_co_orbiting(
+                distance= sc[ 'leader_dist' ]
             )
             self.scList.append( sc )
 
@@ -552,19 +556,19 @@ class runSet ():
         # Selects run type depending on varying parameter. 
         match self.parameter[0]:
             case 'est_properties': 
-                print( 'Estimation properties sweep started...' )
+                print( 'Estimation properties sweep started.' )
                 self.estimation_sweep()
             case 'env_properties': 
-                print( 'Environment properties sweep started...' )
+                print( 'Environment properties sweep started.' )
                 self.environment_sweep()
             case 'sc_properties': 
-                print( 'Spacecraft properties sweep started...' )
-                #self.spacecraft_sweep()
+                print( 'Spacecraft properties sweep started.' )
+                self.spacecraft_sweep()
             case 'gs_properties': 
-                print( 'Ground station properties sweep started...' )
+                print( 'Ground station properties sweep started.' )
                 pass
             case 'obs_properties': 
-                print( 'Observation properties sweep started...' )
+                print( 'Observation properties sweep started.' )
                 #self.observation_sweep()
 
     ### Sweep options. 
@@ -581,7 +585,9 @@ class runSet ():
         # Reality propagation and observations are also common elements. 
         # Skips saving. Saves runtime. 
         startTime = time.process_time()
+        print('Simulating reality...')
         self.run_reality( save= False )
+        print('Simulating observations...')
         self.run_observations( save= False ) 
         realityRuntime = time.process_time() - startTime
 
@@ -599,6 +605,7 @@ class runSet ():
             self.save_observations()
 
             # Create specific estimator. 
+            
             self.make_estimator(
                 varying= True,
                 value= value
@@ -610,7 +617,9 @@ class runSet ():
             # Catch exceptions to run attempts.
             try:
                 # Run. 
+                print('Estimating parameters...')
                 self.run_estimation()
+                print('Outputting analysis...')
                 self.run_analysis()
 
                 # Saves run as success.
@@ -730,6 +739,36 @@ class runSet ():
 
         # Save set info on completion. 
         self.save_set_info()
+
+    def spacecraft_sweep( self ):
+
+        # End epoch. 
+        self.endEpoch = self.estimationProperties[ 'start_epoch' ] + \
+            self.estimationProperties[ 'total_len_s' ]
+
+        # Common elements. 
+        self.make_ground_stations()
+
+        i = 1
+        for value in self.paramVals:
+            # Progress report. 
+            print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
+
+            i += 1
+
+            # Create run folder.
+            self.runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
+                                                number= self.runNum + 1)
+
+            # Reads process start time. 
+            startTime = time.process_time()
+
+            """ try: pass
+
+                self.make_spacecraft(
+                    varying= True,
+                    varyingParameter= self.parameter[1]
+                ) """
 
 
     def set_dependent_variables( 
