@@ -515,11 +515,14 @@ def kaula_power_rule ( maxDegree: int,
                        kaulaCoefficient: float= 10**-5 ):
     """Calculates the rms per degree according to the Kaula power rule."""
     
-    # Degrees (X-axis)
+    # Array of degrees considered. 
     degrees = np.arange( 2, step= 1, stop= maxDegree+1 )
 
-    # Kaula rule rms. (Y-axis)
-    rmsPerKaula = [ kaulaCoefficient/degree**2 for degree in range(
-        maxDegree + 1 )[2:] ]
+    # Sigma values. 
+    sigmaVals = np.array( [ kaulaCoefficient/degree**2 for degree in range(
+        maxDegree + 1 )[2:] ] ) 
+    # Sigma squared values. 
+    sigmaSqrdVals = sigmaVals**2
 
-    return degrees, rmsPerKaula
+    return degrees, sigmaVals, sigmaSqrdVals
+
