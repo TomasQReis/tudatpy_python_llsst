@@ -442,7 +442,7 @@ class runSet ():
         if varying: self.envProperties[ self.parameter[1] ][ self.parameter[2] ] = value
 
         # Creates environment. 
-        self.envReal = self.make_environment( envType= self.parameter[1] )
+        self.envReal = self.make_environment( envType= 'real_env' )
 
     def make_ref_environment(
         self,
@@ -454,7 +454,7 @@ class runSet ():
         if varying: self.envProperties[ self.parameter[1] ][ self.parameter[2] ] = value 
 
         # Creates environment. 
-        self.envRef = self.make_environment( envType= self.parameter[1] )
+        self.envRef = self.make_environment( envType= 'ref_env' )
 
     def make_estimator( 
         self,
@@ -619,7 +619,7 @@ class runSet ():
             try:
                 # Run. 
                 print('Estimating parameters...')
-                self.run_estimation()
+                self.run_estimation( save= True )
                 print('Outputting analysis...')
                 self.run_analysis()
 
@@ -767,13 +767,49 @@ class runSet ():
             # Reads process start time. 
             startTime = time.process_time()
 
-            """ try: pass
+            try:
 
                 self.make_spacecraft(
                     varying= True,
                     varyingParameter= self.parameter[1]
-                ) """
+                )
 
+                # Make real environment and observations.
+                print('Simulating reality...')
+                self.make_real_environment()
+                self.run_reality()
+                # Along with observations. 
+                print('Simulating observations...')
+                self.make_observations()
+                self.run_observations()
+                # Make reference environment. 
+                self.make_ref_environment()
+
+                # Estimate parameters. 
+                self.make_estimator()
+                print( 'Estimating parameters...' )
+                self.run_estimation()
+                # Run analysis. 
+                print( 'Outputting analysis...' )
+                self.run_analysis()
+                
+                # Saves run as success.
+                self.runOutcome.append( 1 )
+                # End counting and save. Adds reality propagation time. 
+                self.runDuration.append( 
+                    time.process_time() - startTime  
+                )
+
+                self.runNum += 1
+
+            except Exception: 
+                
+                self.raise_run_failure( startTime= startTime )
+
+                continue
+
+        # Save set info on completion. 
+        self.save_set_info()
 
     def set_dependent_variables( 
         self,
@@ -985,7 +1021,7 @@ class runSet ():
 
         if save: self.save_observations()
             
-    def run_estimation( self, printOutput: bool= False ): 
+    def run_estimation( self, printOutput: bool= False, save: bool= False ): 
 
         # Estimate 
         # TODO: Make printEstimationOutput an input for the set / run. 
@@ -1003,6 +1039,9 @@ class runSet ():
             fileDir= self.runPath,
             fileName= ESTIMATEFILE
         )
+
+        if save: self.estimator.save_estimation_object( 
+            filePath= self.runPath + 'estimation_output' )
         
     def run_analysis( self, corrSymm: bool= True ):
 
@@ -1076,7 +1115,8 @@ class runSet ():
         deltaRmsFmtd[ :len(deltaDegrees) ] = deltaRms
 
         # Stacks such that each column matches...
-        rmsArr = np.column_stack( [ realDegrees, realRms, estRms, deltaRms ] )
+        rmsArr = np.column_stack( 
+            [ realDegrees, realRms, estRmsFmtd, deltaRmsFmtd ] )
 
         # Formatting and headers. 
         fmt = [ "%8i", "%26.17e", "%26.17e", "%26.17e" ]
