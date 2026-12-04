@@ -105,7 +105,7 @@ class harmonicsClass ():
 
         # Extracts gravity parameter, reference radius and max degree. 
         _, _, gravityParameter, referenceRadius = \
-            estimator.environmentReference.get_harmonic_coefficients()
+            estimator.envRef.get_harmonic_coefficients()
         harmonicsDegree = estimator.harmonicsDegreeEstimated
 
         return cls( cosCoeffs, sinCoeffs, gravityParameter, referenceRadius,
@@ -510,19 +510,7 @@ class pyshtoolsClass ():
         # Shows figure. 
         if show: plt.show()
 
+        plt.close()
 
-def kaula_power_rule ( maxDegree: int,
-                       kaulaCoefficient: float= 10**-5 ):
-    """Calculates the rms per degree according to the Kaula power rule."""
-    
-    # Array of degrees considered. 
-    degrees = np.arange( 2, step= 1, stop= maxDegree+1 )
 
-    # Sigma values. 
-    sigmaVals = np.array( [ kaulaCoefficient/degree**2 for degree in range(
-        maxDegree + 1 )[2:] ] ) 
-    # Sigma squared values. 
-    sigmaSqrdVals = sigmaVals**2
-
-    return degrees, sigmaVals, sigmaSqrdVals
 
