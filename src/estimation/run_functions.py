@@ -659,9 +659,11 @@ class runSet ():
             startTime = time.process_time()
 
             # If not runs reality simulation once. 
+            print('Simulating reality...')
             self.make_real_environment()
             self.run_reality( save= False )
             # Along with observations. 
+            print('Simulating observations...')
             self.make_observations()
             self.run_observations( save= False )
             # Runtime for reality propagation. 
@@ -693,9 +695,11 @@ class runSet ():
                         varying= True,
                         value= value
                     )
+                    print( 'Simulating reality...' )
                     self.run_reality()
                     # Along with observations. 
                     self.make_observations()
+                    print( 'Simulating observations...' )
                     self.run_observations()
                     # Creates reference environment every run.
                     self.make_ref_environment()
@@ -716,11 +720,10 @@ class runSet ():
                 # Make estimator.
                 self.make_estimator()
 
-                # Save estimator results.
-                
-
                 # Run estimation and analysis. 
+                print( 'Estimating parameters...' )
                 self.run_estimation()
+                print( 'Outputting analysis...' )
                 self.run_analysis()
 
                 # Saves run as success.
