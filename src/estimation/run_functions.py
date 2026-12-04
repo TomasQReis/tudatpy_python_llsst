@@ -577,10 +577,13 @@ class runSet ():
         self.make_ref_environment()
         self.make_observations()
 
+
         # Reality propagation and observations are also common elements. 
-        # Skips saving. 
+        # Skips saving. Saves runtime. 
+        startTime = time.process_time()
         self.run_reality( save= False )
         self.run_observations( save= False ) 
+        realityRuntime = time.process_time() - startTime
 
         i = 1
         for value in self.paramVals:
@@ -613,7 +616,8 @@ class runSet ():
                 # Saves run as success.
                 self.runOutcome.append( 1 )
                 # End counting and save. 
-                self.runDuration.append( time.process_time() - startTime )
+                self.runDuration.append( 
+                    time.process_time() - startTime + realityRuntime )
 
                 self.runNum += 1
 
@@ -641,12 +645,18 @@ class runSet ():
         # Checks if real environment is being swept.
         if self.parameter[1] != 'real_env': 
             realEnvSweep = False
+            # Start simulation time for reality propagation. 
+            startTime = time.process_time()
+
             # If not runs reality simulation once. 
             self.make_real_environment()
             self.run_reality( save= False )
             # Along with observations. 
             self.make_observations()
             self.run_observations( save= False )
+            # Runtime for reality propagation. 
+            realityRuntime = time.process_time() - startTime
+            
         else:
             # Else creates reference environment a single time. 
             self.make_ref_environment()
@@ -679,6 +689,9 @@ class runSet ():
                     self.run_observations()
                     # Creates reference environment every run.
                     self.make_ref_environment()
+
+                    # Zero reality propagation time since already included. 
+                    realityRuntime = 0.0
                 else:
                     # Else creates ref environment every run. 
                     self.make_ref_environment(
@@ -702,8 +715,10 @@ class runSet ():
 
                 # Saves run as success.
                 self.runOutcome.append( 1 )
-                # End counting and save. 
-                self.runDuration.append( time.process_time() - startTime )
+                # End counting and save. Adds reality propagation time. 
+                self.runDuration.append( 
+                    time.process_time() - startTime + realityRuntime 
+                )
 
                 self.runNum += 1
 
