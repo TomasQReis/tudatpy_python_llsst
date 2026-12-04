@@ -27,6 +27,7 @@ from src.observations.validation_models import \
 import numpy as np
 
 ### Tudat imports
+from tudatpy.estimation.estimation_analysis import EstimationOutput
 
 #
 ### Directories 
