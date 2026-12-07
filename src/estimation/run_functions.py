@@ -406,7 +406,10 @@ class runSet ():
         self,
         envType: str,
     ) -> environmentClass:     
-        
+
+        # End epoch. 
+        self.endEpoch = self.estimationProperties[ 'start_epoch' ] + \
+            self.estimationProperties[ 'total_len_s' ]
         
         # Check central body and match environment creation. 
         match self.centralBody:
@@ -527,6 +530,8 @@ class runSet ():
                 # Iterates through run outcomes and list. Assumes same arrangement.
                 with open( self.setPath + setInfoFilename, "w" ) as file:
                     file.write( "# ==================== SET OUTCOMES ====================\n")
+                    file.write( f'# - Parameter: {self.parameter}\n')
+                    
                     # Write run parameters and outcome. 
                     for i, values in enumerate( self.paramVals ):
                         # If large run duration gives info in hours. 
@@ -542,7 +547,7 @@ class runSet ():
                         # Writes info. 
                         file.write( 
                             f'# - RUN {i + 1}\n'
-                            f'# Parameters: {values}\n'
+                            f'# Parameter Value: {values}\n'
                             f'# Outcome: {self.runOutcome[i]}\n'
                             f'# Duration: {duration} {units}\n')
                         
@@ -578,22 +583,30 @@ class runSet ():
         # Creates common elements. 
         self.make_spacecraft()
         self.make_ground_stations()
-        self.make_real_environment()
-        self.make_ref_environment()
-        self.make_observations()
 
+        # Check if total sim length is parameter. 
+        if self.parameter[1] == 'total_len':
+            staticEnv = False
+        else: 
+            staticEnv = True
 
-        # Reality propagation and observations are also common elements. 
-        # Skips saving. Saves runtime. 
-        startTime = time.process_time()
-        print('Simulating reality...')
-        self.run_reality( save= False )
-        print('Simulating observations...')
-        self.run_observations( save= False ) 
-        realityRuntime = time.process_time() - startTime
+            self.make_real_environment()
+            self.make_ref_environment()
+            self.make_observations()
+
+            # Reality propagation and observations are common elements. 
+            startTime = time.process_time()
+            print('Simulating reality...')
+            self.run_reality( save= False )
+            print('Simulating observations...')
+            self.run_observations( save= False ) 
+            realityRuntime = time.process_time() - startTime
 
         i = 1
         for value in self.paramVals:
+
+            self.estimationProperties[ self.parameter[1] ] = value
+
             # Progress report. 
             print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
             i += 1
@@ -601,25 +614,42 @@ class runSet ():
             # Create run folder.
             self.runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
                                                 number= self.runNum + 1)
-            # Save real propagation and observations. 
-            self.save_propagation()
-            self.save_observations()
-
-            # Create specific estimator. 
-            
-            self.make_estimator(
-                varying= True,
-                value= value
-            )
-
-            # Start counting time. 
-            startTime = time.process_time()
 
             # Catch exceptions to run attempts.
             try:
-                # Run. 
+                if not staticEnv:
+                    self.make_real_environment()
+                    self.make_ref_environment()
+                    self.make_observations()
+        
+                    # Reality propagation and observations are common elements. 
+                    startTime = time.process_time()
+                    print('Simulating reality...')
+                    self.run_reality( save= False )
+                    print('Simulating observations...')
+                    self.run_observations( save= False ) 
+                    # Already included. 
+                    realityRuntime = 0.0
+
+                else: 
+                    startTime = time.process_time()
+
+                # Create specific estimator. 
+                self.make_estimator(
+                    varying= True,
+                    value= value
+                )
+
+                # Estimate. 
                 print('Estimating parameters...')
                 self.run_estimation( save= True )
+                # Save runtime. 
+                endTime = time.process_time()
+
+                # Save propagation and observations. 
+                self.save_propagation()
+                self.save_observations()
+
                 print('Outputting analysis...')
                 self.run_analysis()
 
@@ -627,7 +657,7 @@ class runSet ():
                 self.runOutcome.append( 1 )
                 # End counting and save. 
                 self.runDuration.append( 
-                    time.process_time() - startTime + realityRuntime )
+                    endTime - startTime + realityRuntime )
 
                 self.runNum += 1
 
@@ -643,10 +673,6 @@ class runSet ():
     def environment_sweep( self ):
 
         realEnvSweep = True
-
-        # End epoch. 
-        self.endEpoch = self.estimationProperties[ 'start_epoch' ] + \
-            self.estimationProperties[ 'total_len_s' ]
 
         # Creates common elements. 
         self.make_spacecraft()
@@ -745,11 +771,6 @@ class runSet ():
         self.save_set_info()
 
     def spacecraft_sweep( self ):
-
-        # End epoch. 
-        self.endEpoch = self.estimationProperties[ 'start_epoch' ] + \
-            self.estimationProperties[ 'total_len_s' ]
-
         # Common elements. 
         self.make_ground_stations()
 
@@ -1025,13 +1046,12 @@ class runSet ():
     def run_estimation( self, printOutput: bool= False, save: bool= False ): 
 
         # Estimate 
-        # TODO: Make printEstimationOutput an input for the set / run. 
+        # TODO: Make printEstimationOutput, aprioriCov an input for the set / run. 
         self.estimator.make_estimation(
             observationModelSettings= self.obsMerged.observationModelSettings,
             observationCollection= self.obsCollection,
-            covarianceAnalysis= True,
             printEstimationOutput= printOutput,
-            aprioriCov= True,
+            aprioriCov= False,
             kaulaParam= 10**-5
         )
         self.harmonicsEstimated = harmonicsClass.from_estimator(

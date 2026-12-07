@@ -236,7 +236,6 @@ class estimatorClass ():
             observationModelSettings: Sequence[ ObservationModelSettings ],
             observationCollection: ObservationCollection,
             printEstimationOutput: bool= True,
-            covarianceAnalysis: bool= False,
             aprioriCov: bool= False,
             kaulaParam: float= 10**-5
     ):
@@ -253,12 +252,9 @@ class estimatorClass ():
         Args:
             printEstimationOutput (bool): If True, prints estimation progress
                 and condition number warnings. Defaults to True.
-            covarianceAnalysis (bool): If True, also runs a covariance
-                analysis. Defaults to False.
 
         Returns:
-            None. Results are stored in self.estimationOutput and, if
-            covarianceAnalysis is True, in self.covarianceOutput.
+            None. Results are stored in self.estimationOutput.
         '''
 
         ### Estimation parameters.
@@ -323,12 +319,14 @@ class estimatorClass ():
                 minimum_residual_change= self.maxResidual
             ),
             inverse_apriori_covariance= self.aprioriCovMatx,
-            apply_apriori_parameter_deviation= True
+            apply_apriori_parameter_deviation= aprioriCov # type: ignore
         )
 
         estimatorSettings.define_estimation_settings(
             print_output_to_terminal= printEstimationOutput,
             condition_number_warning_each_iteration= printEstimationOutput,
+            save_design_matrix= False,
+
         )
         
 
@@ -336,24 +334,6 @@ class estimatorClass ():
         self.estimationOutput = estimator.perform_estimation(
             estimation_input= estimatorSettings
         )
-
-        ### Perform covariance analysis. 
-        if covarianceAnalysis: 
-            # Initialize input.
-            covarianceInput = CovarianceAnalysisInput( 
-                observations_and_times= observationCollection,
-                inverse_apriori_covariance= self.aprioriCovMatx 
-            )
-
-            # Add analysis methods. 
-            covarianceInput.define_covariance_settings(
-                reintegrate_variational_equations= False,
-                print_output_to_terminal= True
-            )
-
-            self.covarianceOutput = estimator.compute_covariance(
-                covarianceInput
-            )
 
     # NOTE: Might need a refactor. 
     def get_observations(
@@ -453,7 +433,7 @@ class estimatorClass ():
         return self.estimationOutput.formal_errors
 
     def get_correlation_matrix( self ):
-        return self.covarianceOutput.correlations
+        return self.estimationOutput.correlations
 
     def get_residuals( self ):
         return self.estimationOutput.final_residuals
