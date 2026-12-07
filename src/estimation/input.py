@@ -78,7 +78,7 @@ def return_keys( data, maxDepth: int|None= 3 ) -> list[ str ]:
         depth += 1
 
     return keys
-        
+
 def date_to_seconds( date: dict ):
     """Converts a duration given in days, hours and minutes to seconds.
 
@@ -230,8 +230,6 @@ class yamlInput ():
         # Parsed flag. 
         self.parsed = True
 
-
-
     # Bunch of getter functions for specific parts of input data. 
     def get_set( self ):
         if not self.parsed: self.parse_data()
@@ -264,6 +262,39 @@ class yamlInput ():
     def get_observations( self ):
         if not self.parsed: self.parse_data()
         return self.obsList, self.obsMargin
+
+    def alter_data( 
+        self, 
+        value, 
+        keys: list[ str ],
+        create: bool= False ):
+        """Sets a value in class data, using a list of keys.
+    
+        Args:
+            keys (list): Keys from the top level down, e.g. [ 'env_properties', 'ref_env', 'step' ].
+            value: New value for the last key.
+            create (bool): Create missing intermediate dictionaries instead of
+                raising KeyError. Defaults to False.
+    
+        Raises:
+            KeyError: If an intermediate key is missing and create is False.
+    
+        Examples:
+            >>> d = { 'env_properties': { 'ref_env': { 'step': 10.0 } } }
+            >>> set_nested( d, [ 'env_properties', 'ref_env', 'step' ], 30.0 )
+            >>> d
+            {'env_properties': {'ref_env': {'step': 30.0}}}
+        """
+
+
+        current = self.data
+        for key in keys[ :-1 ]:                  # walk down to the parent of the last key
+            if key not in current:
+                if not create:
+                    raise KeyError( f"{key!r} not found while following {keys}" )
+                current[ key ] = {}
+            current = current[ key ]
+        current[ keys[ -1 ] ] = value            # assign at the last level
 
     def get_template_keys( self ): 
         return self.templateKeys
