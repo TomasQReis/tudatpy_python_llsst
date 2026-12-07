@@ -83,6 +83,7 @@ def generalized_plot_2d(
     # Iterates through data dictionaries and plots.  
     for key, data in yVariables.items():
         targetAx = ax2 if key in secondaryAxisKeys else ax
+        assert isinstance( targetAx, axes.Axes )
         targetAx.plot(
             xVariables[key],
             data,
