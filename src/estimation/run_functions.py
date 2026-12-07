@@ -33,7 +33,8 @@ from src.environment.environment import convert_to_date, environmentClass
 from src.environment.moon_environment import moonEnvironment
 
 from src.estimation.analysis import *
-from src.estimation.input import yamlInput, CENTBODIES, OBSTYPES, INPUTFILENAME
+from src.estimation.input import yamlInput, CENTBODIES, OBSTYPES, INPUTFILENAME,\
+    date_to_seconds
 
 from src.visualization.plotting import generalized_plot_2d
 
@@ -408,8 +409,9 @@ class runSet ():
     ) -> environmentClass:     
 
         # End epoch. 
-        self.endEpoch = self.estimationProperties[ 'start_epoch' ] + \
-            self.estimationProperties[ 'total_len_s' ]
+        self.endEpoch = self.estimationProperties[ 'start_epoch' ] + date_to_seconds(
+            date= self.estimationProperties[ 'total_len' ]
+        )
         
         # Check central body and match environment creation. 
         match self.centralBody:
@@ -605,8 +607,12 @@ class runSet ():
         i = 1
         for value in self.paramVals:
 
-            self.estimationProperties[ self.parameter[1] ] = value
-
+            # NOTE: Shitty implementation. 
+            match len( self.parameter ):
+                case 2: self.estimationProperties[ self.parameter[1] ] = value
+                case 3: self.estimationProperties[ 
+                    self.parameter[1] ][ self.parameter[2] ] = value
+           
             # Progress report. 
             print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
             i += 1
@@ -618,6 +624,7 @@ class runSet ():
             # Catch exceptions to run attempts.
             try:
                 if not staticEnv:
+
                     self.make_real_environment()
                     self.make_ref_environment()
                     self.make_observations()
