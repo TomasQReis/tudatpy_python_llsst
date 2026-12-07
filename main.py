@@ -34,9 +34,9 @@ inputsDir   = 'inputs/'
 
 if __name__ == "__main__":
 
-    currentSet = runSet(
+    currentSet = setClass(
         resultsPath= resultsDir,
-        inputPath= inputsDir + 'example_input.yaml'
+        inputPath= inputsDir + 'ref_sweep_input.yaml'
     )        
 
     currentSet.run_set()

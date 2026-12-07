@@ -3,10 +3,12 @@ set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
     - est_properties
-    - apriori_cov
+    - total_len
+    - total_days
   param_values:             # :list[ float ]
-    - 0
     - 1
+    - 2 
+    - 5
 
 
 # ===== ESTIMATION PROPERTIES =====
