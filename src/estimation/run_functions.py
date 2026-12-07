@@ -4,15 +4,13 @@
 
 
 ### Library imports
-from typing import Sequence
 import multiprocessing as mp
 import numpy as np
 import re
 import time
 import traceback
 import concurrent.futures as futures
-from numpy.typing import NDArray
-from itertools import product
+import resource 
 from datetime import date, datetime
 from pathlib import Path
 
@@ -22,25 +20,30 @@ from tudatpy.interface import spice
 from tudatpy.dynamics.propagation_setup import dependent_variable
 from tudatpy.estimation.observations.observations_processing import \
     observation_parser
-from tudatpy.estimation.observations import ObservationCollection
 
 ### Local imports
 from src.bodies.bodies import spacecraft, groundStation, body
 
 from src.estimation.estimator_class import estimatorClass
 
-from src.observations.observation_class import observationsClass, merge_observations
+from src.observations.observation_class import merge_observations
 from src.observations.n_way_doppler import oneWayDopplerObservationsClass
 
-from src.environment.harmonics_class import harmonicsClass, pyshtoolsClass, format_rms
-from src.environment.environment import convert_to_date, environmentClass
+from src.environment.harmonics_class import \
+    harmonicsClass, pyshtoolsClass, format_rms
+from src.environment.environment import environmentClass
 from src.environment.moon_environment import moonEnvironment
 
 from src.estimation.analysis import *
-from src.estimation.input import yamlInput, CENTBODIES, OBSTYPES, INPUTFILENAME,\
-    date_to_seconds, TOPKEYS 
+from src.estimation.input import \
+    yamlInput, OBSTYPES, date_to_seconds, TOPKEYS 
 
 from src.visualization.plotting import generalized_plot_2d
+
+
+# Constants
+MEMORYLOG = 'memory_log.txt'
+
 
 
 def match_name_body( names: list[ str ], bodies: list[ body ] ):
@@ -97,10 +100,45 @@ def execute_run( runPath: str, inputPath: str, parameter: list[ str ],
 
     try: 
         run.run_single()
-        return 1, time.process_time() - startTime   # Succesful run
+        outcome = 1   # Succesful run
     except Exception:
         run.raise_run_failure( startTime= startTime )   # Writes crash log
-        return 0, time.process_time() - startTime
+        outcome = 0
+
+    # This process only ran this one run, so its peak is the run's peak.
+    peakMem = resource.getrusage( resource.RUSAGE_SELF ).ru_maxrss / 1e6
+    return outcome, time.process_time() - startTime, peakMem
+
+# NOTE: AI MADE
+def read_memory_gb() -> tuple[ float, float ]:
+    """Returns the current and peak memory of this process in GB (Linux).
+
+    Returns:
+        tuple[float, float]: Current resident memory (VmRSS) and peak resident
+            memory since the process started (VmHWM).
+    """
+    values = {}
+    with open( '/proc/self/status' ) as file:
+        for line in file:
+            if line.startswith( ( 'VmRSS:', 'VmHWM:' ) ):
+                key, amount, _ = line.split()          # e.g. 'VmRSS:', '2371234', 'kB'
+                values[ key[ :-1 ] ] = int( amount ) / 1e6
+    return values[ 'VmRSS' ], values[ 'VmHWM' ]
+
+# NOTE: AI MADE
+def log_memory( logPath: str, stage: str ) -> None:
+    """Appends the current and peak memory of this process to a log file.
+
+    The file is opened and closed on every call, so each line is on disk
+    immediately, even if the process is killed afterwards.
+
+    Args:
+        logPath (str): Path of the memory log file.
+        stage (str): Name of the stage just completed, e.g. 'estimation'.
+    """
+    current, peak = read_memory_gb()
+    with open( logPath, 'a' ) as file:
+        file.write( f'{datetime.now():%H:%M:%S}  {stage:<24}{current:8.2f}{peak:8.2f}\n' )
 
 
 class setClass ():
@@ -125,9 +163,11 @@ class setClass ():
         self.setNumForced = setNumForced
         
         # Run outcome. 0: Failure, 1: Success, 2: Warnings. 
-        self.runOutcome: list[ int ] = []
+        self.runOutcome = []
         # Run durations. 
-        self.runDuration: list[ float ] = []
+        self.runDuration = []
+        # Memory usage.
+        self.peakMemUsage = []
 
         # Makes day folder on class creation if it does not exist. 
         self.make_day_folder()
@@ -255,7 +295,7 @@ class setClass ():
                         runNum= i
                     )
 
-                    outcome, duration = future.result()
+                    outcome, duration, peakMem = future.result()
 
             except futures.process.BrokenProcessPool:
                 crashFile = f'crash_log_{i}.txt'
@@ -273,6 +313,7 @@ class setClass ():
 
             self.runOutcome.append( outcome )
             self.runDuration.append( duration )
+            self.peakMemUsage.append( peakMem )
             i += 1
 
         self.save_set_info()
@@ -312,7 +353,8 @@ class setClass ():
                     f'# - RUN {i + 1}\n'
                     f'# Parameter Value: {values}\n'
                     f'# Outcome: {self.runOutcome[i]}\n'
-                    f'# Duration: {duration} {units}\n')
+                    f'# Duration: {duration} {units}\n'
+                    f'# Peak Memory Usage: {self.peakMemUsage[i]} GB\n')
                 
             # Write miscellaneous additions. 
             if misc: 
@@ -369,20 +411,31 @@ class runClass ( setClass ):# ==================================================
 
     def run_single( self ): 
 
+        # Memory log for this run, with a header line.
+        self.memoryLog = self.runPath + MEMORYLOG
+        with open( self.memoryLog, 'w' ) as file:
+            file.write( f"{'time':<10}{'stage':<24}{'RSS GB':>8}{'peak GB':>8}\n" )
+        log_memory( self.memoryLog, 'start' )
+
         # Make objects.
         self.make_spacecraft()
         self.make_ground_stations()
         self.envReal = self.make_environment( envType= 'real_env' )
         self.envRef = self.make_environment( envType= 'ref_env' )
         self.make_observations()
+        log_memory( self.memoryLog, 'objects created' )
 
         # Simulate reality and observations.
         self.run_reality()
+        log_memory( self.memoryLog, 'reality propagated' )
         self.run_observations()
+        log_memory( self.memoryLog, 'observations simulated' )
 
         # Make and run estimator.
         self.make_estimator()
+        log_memory( self.memoryLog, 'estimator created' )
         self.run_estimation()
+        log_memory( self.memoryLog, 'estimation done' )
 
         # Saving.
         self.save_run_info()
@@ -391,6 +444,7 @@ class runClass ( setClass ):# ==================================================
 
         # Run analysis.
         self.run_analysis()
+        log_memory( self.memoryLog, 'analysis done' )
 
         
     ### Makers of estimation objects. 
