@@ -34,7 +34,7 @@ from src.environment.moon_environment import moonEnvironment
 
 from src.estimation.analysis import *
 from src.estimation.input import yamlInput, CENTBODIES, OBSTYPES, INPUTFILENAME,\
-    date_to_seconds
+    date_to_seconds, TOPKEYS
 
 from src.visualization.plotting import generalized_plot_2d
 
@@ -578,6 +578,11 @@ class runSet ():
             case 'obs_properties': 
                 print( 'Observation properties sweep started.' )
                 #self.observation_sweep()
+            case _:
+                raise ValueError(
+                    f'Top-level parameter not recognized. Got: {self.parameter[0]}'
+                    f'Valid parameters: {TOPKEYS}'
+                )
 
     ### Sweep options. 
     def estimation_sweep( self ):

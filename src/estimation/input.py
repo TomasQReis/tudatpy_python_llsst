@@ -14,6 +14,8 @@ TEMPLATEPATH = 'src/estimation/input_template.yaml'
 INPUTFILENAME = "input.yaml"
 
 # Implemented inputs
+TOPKEYS = ['est_properties','env_properties','sc_properties','gs_properties',
+           'obs_properties']
 CENTBODIES = ["Moon","Mars"]
 OBSTYPES = ['one_way_dopp']
 
@@ -27,6 +29,8 @@ SECTIONDIVIDERS = {
     'gs_properties':  '# ===== GROUND STATIONS =====',
     'obs_properties': '# ===== OBSERVATIONS PROPERTIES =====',
 }
+
+
 
 def contains_key ( data, key: str, maxDepth: int= 3 ) -> bool:
     """Checks whether key exists in data or in nested dictionaries within it.
