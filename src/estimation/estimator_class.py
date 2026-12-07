@@ -237,6 +237,7 @@ class estimatorClass ():
             observationCollection: ObservationCollection,
             printEstimationOutput: bool= True,
             aprioriCov: bool= False,
+            saveDesignMatrix: bool= False,
             kaulaParam: float= 10**-5
     ):
         ''' Sets up and runs the parameter estimation on the reference
@@ -325,7 +326,7 @@ class estimatorClass ():
         estimatorSettings.define_estimation_settings(
             print_output_to_terminal= printEstimationOutput,
             condition_number_warning_each_iteration= printEstimationOutput,
-            save_design_matrix= False,
+            save_design_matrix= saveDesignMatrix,
 
         )
         
@@ -500,6 +501,13 @@ class estimatorClass ():
             fmt= fmt 
         )
 
+    def save_design_matrix( self, filePath: str ):
+        np.savetxt(
+            fname= filePath,
+            X= self.estimationOutput.design_matrix
+        )
+
+
     # TODO: Might need a refactor. 
     def save_estimation_analysis( 
             self, 
@@ -628,5 +636,49 @@ class estimatorClass ():
             path= filePath
         )
 
+    def design_matx_size( 
+        self, 
+        observationsList: list[ observationsClass ],
+        warningLim: int= 100 
+        ) -> tuple[ int, int ]:
+        """Computes the size of the design matrix and warns if it is large.
+
+        Rows are the total number of observations. Columns are the estimated
+        parameters: 6 initial state components per spacecraft per arc, plus
+        the spherical harmonic coefficients from degree 2 upward.
+
+        Args:
+            observationsList (list[observationsClass]): Observation sets. Each
+                contributes len( obs.times ) rows.
+            warningLim (int): Prints a warning when rows*cols exceeds this.
+                Defaults to 100.
+
+        Returns:
+            tuple[int, int]: Number of rows and columns of the design matrix.
+
+        Examples:
+            1 spacecraft, 2 arcs, harmonicsDegreeEstimated = 2, and two
+            observation sets with 50 times each:
+            >>> estimator.design_matx_size( [ obsA, obsB ] )
+            (100, 17)
+        """
         
+        # Sum of estimation parameters.
+        # Initial states. 
+        stateParams = 6 * ( len( self.envRef.spacecrafts ) * self.envRef.arcNumber )
+        # Harmonic coefficients. Assumes starting at degree 2. 
+        harmonicParams =  ( self.harmonicsDegreeEstimated + 1 )**2 - 4
+
+        # Sum of individual observations. 
+        obsNum = 0
+        for obs in observationsList: obsNum += len( obs.times )
             
+        # Return rows and columns
+        rows = int( obsNum )
+        cols = int( stateParams + harmonicParams )
+
+        # Warning
+        if rows*cols > warningLim: 
+            print( f'WARNING: Number of terms in design matrix: {rows*cols}')
+
+        return rows, cols
