@@ -2,11 +2,11 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - sc_properties
-    - sc_1: sma
-    - sc_2: sma
+    - est_properties
+    - est_degree
   param_values:             # :list[ float ]
-    - 2500.0
+    - 5
+    - 10
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -32,7 +32,7 @@ est_properties:
     start_minute: 0         # Minute
     start_second: 0         # Second
   total_len: 
-    total_days: 2           # Days
+    total_days: 14           # Days
     total_hours: 0          # Hours
     total_minutes: 0        # Minutes
 
@@ -42,11 +42,11 @@ env_properties:
 
   # == REALITY ==
   real_env:
-    step: 10.0              # :float
+    step: 5.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 10               # :int
+    degree: 15               # :int
     custom_flag: 1          # :int (0 or 1)
     custom_file: models/gravity/gggrx_420l_formatted.csv        # :str (local path)
 
@@ -54,13 +54,13 @@ env_properties:
 
   # == REFERENCE ==
   ref_env:
-    step: 5.0              # :float
+    step: 20.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 5               # :int
+    degree: 10               # :int
     custom_flag: 1          # :int (0,1)
-    custom_file: models/gravity/gggrx_420l_formatted.csv          # :str (local path)
+    custom_file: models/gravity/lp150q_formatted.csv         # :str (local path)
 
     orientation: J2000      # :str
 
@@ -188,7 +188,7 @@ obs_properties:
       - DSS-43
       - roci_A                   
 
-    interval: 20.0                     
+    interval: 40.0                     
     count_time: 10.0           
 
     noise_s: 0.0                
@@ -201,7 +201,7 @@ obs_properties:
       - DSS-43
       - roci_B                 
 
-    interval: 20.0                    
+    interval: 40.0                    
     count_time: 10.0              
 
     noise_s: 0.0                      
