@@ -2,13 +2,13 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - env_properties
     - ref_env
-    - degree
+    - step
   param_values:             # :list[ float ]
-    - 10
-    - 15
-    - 20
+    - 60.0
+    - 30.0
+    - 10.0
+    - 5.0
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -56,13 +56,13 @@ env_properties:
 
   # == REFERENCE ==
   ref_env:
-    step: 10.0              # :float
+    step: 5.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
     degree: 20               # :int
     custom_flag: 1          # :int (0,1)
-    custom_file: models/gravity/gggrx_420l_formatted.csv          # :str (local path)
+    custom_file: models/gravity/lp150q_formatted.csv        # :str (local path)
 
     orientation: J2000      # :str
 
@@ -139,7 +139,7 @@ obs_properties:
       - roci_A
       - roci_B                 
 
-    interval: 10.0          # :float  
+    interval: 5.0          # :float  
     count_time: 5.0         # :float
 
     noise_s: 0.0            # :float
@@ -152,7 +152,7 @@ obs_properties:
       - roci_B
       - roci_A                        
 
-    interval: 10.0          # :float  
+    interval: 5.0          # :float  
     count_time: 5.0         # :float
 
     noise_s: 0.0            # :float
@@ -165,7 +165,7 @@ obs_properties:
       - DSS-14
       - roci_A                   
 
-    interval: 20.0                     
+    interval: 10.0                     
     count_time: 10.0           
 
     noise_s: 0.0                
@@ -178,7 +178,7 @@ obs_properties:
       - DSS-43
       - roci_B                 
 
-    interval: 20.0                    
+    interval: 10.0                    
     count_time: 10.0              
 
     noise_s: 0.0                      
