@@ -75,7 +75,27 @@ def return_keys( data, maxDepth: int|None= 3 ) -> list[ str ]:
 
     return keys
         
+def date_to_seconds( date: dict ):
+    """Converts a duration given in days, hours and minutes to seconds.
 
+    Args:
+        date (dict): Duration with keys 'total_days', 'total_hours' and
+            'total_minutes'. The three parts are added together.
+
+    Returns:
+        Total duration in seconds.
+
+    Examples:
+        >>> date_to_seconds( { 'total_days': 1, 'total_hours': 2, 'total_minutes': 30 } )
+        95400
+    """
+    seconds = (
+        24*60**2*date[ 'total_days' ] + 
+        60**2*date[ 'total_hours' ] + 
+        60*date[ 'total_minutes' ]
+    )
+
+    return seconds 
 
 class yamlInput ():
 
@@ -154,11 +174,9 @@ class yamlInput ():
         self.estProperties[ 'start_epoch' ] = convert_to_j2000(
             [ *self.estPropertiesRaw[ 'start_date' ].values() ]
         )
-        totalLength = self.estProperties[ 'total_len' ]
-        self.estProperties[ 'total_len_s' ] = (
-            24*60**2*totalLength[ 'total_days' ] + 
-            60**2*totalLength[ 'total_hours' ] + 
-            60*totalLength[ 'total_minutes' ]
+
+        self.estProperties[ 'total_len_s' ] = date_to_seconds( 
+            date= self.estProperties[ 'total_len' ]
         )
         
 
