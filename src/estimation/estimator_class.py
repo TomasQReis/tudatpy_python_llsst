@@ -236,26 +236,48 @@ class estimatorClass ():
             observationModelSettings: Sequence[ ObservationModelSettings ],
             observationCollection: ObservationCollection,
             printEstimationOutput: bool= True,
-            aprioriCov: bool= False,
+            aprioriCov: bool | int = False,
             saveDesignMatrix: bool= False,
             kaulaParam: float= 10**-5
     ):
         ''' Sets up and runs the parameter estimation on the reference
-        environment, using the stored observation collection.
+        environment.
 
-        Estimated parameters are the spacecraft initial states and the
-        central body spherical harmonic coefficients (C from degree 2 and
-        order 0, S from degree 2 and order 1, up to the estimated degree).
-        Besides the initial states, only spherical harmonic coefficients are
-        currently estimated. If the estimated degree is larger than the
-        reference degree, the reference degree is used.
+        Estimated parameters:
+            - Initial states of all spacecraft, for every arc.
+            - Central body spherical harmonic coefficients up to
+              self.harmonicsDegreeEstimated: C from degree 2, order 0 and
+              S from degree 2, order 1.
+        If self.harmonicsDegreeEstimated is larger than the reference
+        environment's maximum degree, it is lowered to that maximum (with a
+        warning) and the attribute is overwritten.
 
         Args:
+            observationModelSettings (Sequence[ObservationModelSettings]):
+                Observation models used by the estimator.
+            observationCollection (ObservationCollection): Observations and
+                times to fit.
             printEstimationOutput (bool): If True, prints estimation progress
-                and condition number warnings. Defaults to True.
+                and condition number warnings each iteration. Defaults to True.
+            aprioriCov (bool | int): If truthy, builds the inverse a priori
+                covariance with a Kaula rule (self.get_apriori_invCovMatx) and
+                applies the a priori parameter deviation. Defaults to False.
+            saveDesignMatrix (bool): If True, the design matrix is saved in
+                the estimation output. Defaults to False.
+            kaulaParam (float): Kaula rule scale factor, used only when
+                aprioriCov is truthy. Defaults to 1e-5.
 
         Returns:
             None. Results are stored in self.estimationOutput.
+
+        Examples:
+            >>> estimator.make_estimation(
+            ...     observationModelSettings= obsModelSettings,
+            ...     observationCollection= obsCollection,
+            ...     aprioriCov= True,
+            ...     kaulaParam= 1e-5,
+            ... )
+            >>> estimator.estimationOutput.parameter_history[ :, -1 ]
         '''
 
         ### Estimation parameters.
