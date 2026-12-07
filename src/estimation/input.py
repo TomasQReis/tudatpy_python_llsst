@@ -178,7 +178,6 @@ class yamlInput ():
         self.estProperties[ 'start_epoch' ] = convert_to_j2000(
             [ *self.estPropertiesRaw[ 'start_date' ].values() ]
         )
-
         self.estProperties[ 'total_len_s' ] = date_to_seconds( 
             date= self.estProperties[ 'total_len' ]
         )
@@ -231,6 +230,8 @@ class yamlInput ():
         # Parsed flag. 
         self.parsed = True
 
+
+
     # Bunch of getter functions for specific parts of input data. 
     def get_set( self ):
         if not self.parsed: self.parse_data()
@@ -238,6 +239,13 @@ class yamlInput ():
 
     def get_estimation( self ):
         if not self.parsed: self.parse_data()
+
+        aprioriFlag = self.estProperties[ 'apriori_cov' ]
+        if aprioriFlag != 0 or aprioriFlag != 1 : 
+            raise ValueError(
+            f'A priori flag invalid: {self.estPropertiesRaw[ 'apriori_cov' ]}'
+        )
+
         return self.estProperties
 
     def get_environment( self ) -> tuple[ dict, dict ]: 

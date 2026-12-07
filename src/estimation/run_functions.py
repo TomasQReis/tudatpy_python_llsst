@@ -1011,7 +1011,7 @@ class runSet ():
             observationModelSettings= self.obsMerged.observationModelSettings,
             observationCollection= self.obsCollection,
             printEstimationOutput= printOutput,
-            aprioriCov= False,
+            aprioriCov= self.estimationProperties[ 'apriori_cov' ],
             saveDesignMatrix= False,
             kaulaParam= 10**-5
         )

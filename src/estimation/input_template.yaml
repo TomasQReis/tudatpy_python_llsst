@@ -30,6 +30,7 @@ est_properties:
     - <Vx_offset>   # m/s
     - <Vy_offset>
     - <Vz_offset>
+  apriori_cov: <apriori_cov>                  # 1/0. Flag for using apriori cov matrix.
 
 
   # ===== EPOCH PROPERTIES =====
