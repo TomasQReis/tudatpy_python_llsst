@@ -548,8 +548,6 @@ class estimatorClass ():
             corrFile (str): OPTIONAL. Correlation matrix file. No file extension. Defaults to "correlation".  
             fullCorrMatx (int): =1 for saving full correlation matrix. WARNING: Can be memory intensive. Accepts 1 or 0. 
         """
-        
-        print( "Saving estimate results...")
         # Get formal errors.
         formalErrors = self.get_formal_error()
 

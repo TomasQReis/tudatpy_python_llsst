@@ -8,7 +8,7 @@ set_properties:
   param_values:             # :list[ float ]
     - 1
     - 2 
-    - 5
+    - 3
 
 
 # ===== ESTIMATION PROPERTIES =====
