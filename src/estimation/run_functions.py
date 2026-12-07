@@ -619,6 +619,7 @@ class runSet ():
                 endTime = time.process_time()
 
                 # Save propagation and observations. 
+                print( 'Saving propagation...' )
                 self.save_propagation()
                 self.save_observations()
 
@@ -713,6 +714,7 @@ class runSet ():
                     )
 
                 # Save real propagation and observations. 
+                print( 'Saving propagation...' )
                 self.save_propagation()
                 self.save_observations()    
 
@@ -775,6 +777,7 @@ class runSet ():
                 print('Simulating reality...')
                 self.make_real_environment()
                 self.run_reality()
+                print( 'Saving propagation...' )
                 # Along with observations. 
                 print('Simulating observations...')
                 self.make_observations()
@@ -835,6 +838,7 @@ class runSet ():
                                                 number= self.runNum + 1)
 
             # Save reality propagation.
+            print( 'Saving propagation...' )
             self.save_propagation() 
 
             # Reads process start time. 
@@ -1011,7 +1015,7 @@ class runSet ():
             observationModelSettings= self.obsMerged.observationModelSettings,
             observationCollection= self.obsCollection,
             printEstimationOutput= printOutput,
-            aprioriCov= self.estimationProperties[ 'apriori_cov' ],
+            aprioriCov= int( self.estimationProperties[ 'apriori_cov' ] ),
             saveDesignMatrix= False,
             kaulaParam= 10**-5
         )
@@ -1095,10 +1099,19 @@ class runSet ():
         rmsFormat: str= 'dimensionless'
     ):
 
+        # Reference harmonics.
+        refHarmonics = harmonicsClass.from_file(
+            filePath= self.envProperties[ 'ref_env' ][ 'custom_file' ]
+        )
+        baselineHarmonics = self.harmonicsReal.from_difference(
+            other= refHarmonics
+        )
+
         # Calculates rms per degree for real, estimated and difference.
         realDegrees, realRms = self.harmonicsReal.rms_per_degree()
         estDegrees, estRms = self.harmonicsEstimated.rms_per_degree()
         deltaDegrees, deltaRms = self.harmonicsDelta.rms_per_degree()
+        baselineDegrees, baselineRms = baselineHarmonics.rms_per_degree()
 
         # Formats other rms arrays to match size. 
         estRmsFmtd = np.zeros( len( realDegrees ) )
@@ -1144,10 +1157,16 @@ class runSet ():
                 refRadius= self.harmonicsEstimated.referenceRadius,
                 gravParam= self.harmonicsEstimated.gravityParameter
             )
+            baselineRmsPlot, _ = format_rms(
+                format= rmsFormat, rms= baselineRms, degrees= baselineRms, 
+                refRadius= self.harmonicsEstimated.referenceRadius,
+                gravParam= self.harmonicsEstimated.gravityParameter
+            )
+
             yDict = { 'Real Rms': realRmsPlot, 'Estimated Rms': estRmsPlot,
-                      'Delta Rms': deltaRmsPlot }
+                      'Delta Rms': deltaRmsPlot, 'Baseline Rms': baselineRms }
             xDict = { 'Real Rms': realDegrees, 'Estimated Rms': estDegrees,
-                      'Delta Rms': deltaDegrees }
+                      'Delta Rms': deltaDegrees, 'Baseline Rms': baselineDegrees }
             
             # TODO: Use standard plotting function from visualization. 
             generalized_plot_2d( xVariables= xDict, yVariables= yDict,

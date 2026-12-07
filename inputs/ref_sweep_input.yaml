@@ -23,7 +23,7 @@ est_properties:
   - 0.0 
   - 0.0 
   - 0.0 
-
+  apriori_cov: 1        
 
   # ===== EPOCH PROPERTIES =====
   start_date: 

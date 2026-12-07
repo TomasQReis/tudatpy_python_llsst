@@ -240,8 +240,9 @@ class yamlInput ():
     def get_estimation( self ):
         if not self.parsed: self.parse_data()
 
-        aprioriFlag = self.estProperties[ 'apriori_cov' ]
-        if aprioriFlag != 0 or aprioriFlag != 1 : 
+        # Check for valid apriori flag. 
+        aprioriFlag = int( self.estProperties[ 'apriori_cov' ] )
+        if aprioriFlag != 0 and aprioriFlag != 1 : 
             raise ValueError(
             f'A priori flag invalid: {self.estPropertiesRaw[ 'apriori_cov' ]}'
         )

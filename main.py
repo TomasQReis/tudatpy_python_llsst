@@ -10,8 +10,6 @@ from src.bodies.roci_ab import *
 from src.bodies.grail_spacecraft import grailList
 from src.bodies.ground_stations import grazStation
 
-from src.environment.harmonics_class import compare_harmonics
-
 from src.estimation.estimator_class import estimatorClass
 from src.estimation.run_functions import *
 """ from src.estimation.run_setups.zero_noise import \
@@ -27,7 +25,6 @@ from src.observations.validation_models import \
 import numpy as np
 
 ### Tudat imports
-from tudatpy.estimation.estimation_analysis import EstimationOutput
 
 #
 ### Directories 
@@ -39,7 +36,7 @@ if __name__ == "__main__":
 
     currentSet = runSet(
         resultsPath= resultsDir,
-        inputPath= inputsDir + 'ref_sweep_input.yaml'
+        inputPath= inputsDir + 'example_input.yaml'
     )        
 
     currentSet.run_set()

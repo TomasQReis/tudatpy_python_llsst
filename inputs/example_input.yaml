@@ -2,13 +2,11 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - env_properties
-    - ref_env
-    - step
+    - est_properties
+    - apriori_cov
   param_values:             # :list[ float ]
-    - 40.0
-    - 20.0
-    - 10.0
+    - 0
+    - 1
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -23,6 +21,7 @@ est_properties:
   - 0.0 
   - 0.0 
   - 0.0 
+  apriori_cov: 1
 
 
   # ===== EPOCH PROPERTIES =====
