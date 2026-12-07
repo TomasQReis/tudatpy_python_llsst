@@ -2,7 +2,6 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - env_properties
     - ref_env
     - step
   param_values:             # :list[ float ]
