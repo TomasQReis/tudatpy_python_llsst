@@ -2,16 +2,18 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - est_properties
-    - est_degree
+    - env_properties
+    - ref_env
+    - step
   param_values:             # :list[ float ]
-    - 5
-    - 10
+    - 40.0
+    - 20.0
+    - 10.0
 
 
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
-  est_degree: 5             # :int 
+  est_degree: 10             # :int 
   max_iters: 5              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
@@ -32,8 +34,8 @@ est_properties:
     start_minute: 0         # Minute
     start_second: 0         # Second
   total_len: 
-    total_days: 14           # Days
-    total_hours: 0          # Hours
+    total_days: 0           # Days
+    total_hours: 3          # Hours
     total_minutes: 0        # Minutes
 
 # ===== ENVIRONMENT PROPERTIES =====
@@ -46,7 +48,7 @@ env_properties:
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 15               # :int
+    degree: 10               # :int
     custom_flag: 1          # :int (0 or 1)
     custom_file: models/gravity/gggrx_420l_formatted.csv        # :str (local path)
 
@@ -96,7 +98,6 @@ sc_properties:
     leader: roci_A          # :str or 0
     leader_dist: 150        # :float or 0
 
-
 # == GROUND STATIONS ==
 gs_properties:
   gs_num: 3
@@ -125,9 +126,9 @@ gs_properties:
 
 # ===== OBSERVATIONS PROPERTIES =====
 obs_properties:
-  obs_num: 6
+  obs_num: 4
 
-  obs_margin: 1800.0            
+  obs_margin: 900.0            
 
   obs_1:
     name: sst_1             # :str
@@ -172,7 +173,7 @@ obs_properties:
     name: dsn_2                           
     type: one_way_dopp                       
     link_ends: 
-      - DSS-14
+      - DSS-43
       - roci_B                 
 
     interval: 20.0                    
@@ -180,30 +181,3 @@ obs_properties:
 
     noise_s: 0.0                      
     weight_s: 0.0
-
-  obs_5:
-    name: dsn_3                            
-    type: one_way_dopp        
-    link_ends: 
-      - DSS-43
-      - roci_A                   
-
-    interval: 40.0                     
-    count_time: 10.0           
-
-    noise_s: 0.0                
-    weight_s: 0.0
-
-  obs_6:
-    name: dsn_4                           
-    type: one_way_dopp                       
-    link_ends: 
-      - DSS-43
-      - roci_B                 
-
-    interval: 40.0                    
-    count_time: 10.0              
-
-    noise_s: 0.0                      
-    weight_s: 0.0
-

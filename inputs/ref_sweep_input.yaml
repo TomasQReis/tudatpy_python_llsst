@@ -6,10 +6,9 @@ set_properties:
     - ref_env
     - step
   param_values:             # :list[ float ]
-    - 60.0
     - 30.0
+    - 20.0
     - 10.0
-    - 5.0
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -131,7 +130,7 @@ gs_properties:
 obs_properties:
   obs_num: 4
 
-  obs_margin: 1800.0            
+  obs_margin: 900.0            
 
   obs_1:
     name: sst_1             # :str

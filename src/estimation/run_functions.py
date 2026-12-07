@@ -76,7 +76,7 @@ def match_name_body( names: list[ str ], bodies: list[ body ] ):
 
 
     return matchingBodies 
-                
+
 
 class runSet ():
 
@@ -134,7 +134,7 @@ class runSet ():
         # Load spice kernels. Necessary for any run. 
         spice.load_standard_kernels()
 
-    ### Folder creation and methods. 
+    ### Folder methods. 
     def make_day_folder( self ):
         '''Creates a folder for the current date if one does not exist.'''
 
@@ -216,7 +216,7 @@ class runSet ():
         # Save input data to set folder.
         self.inputData.save_input( filePath= self.setPath )
 
-    ### Make necessary estimation objects. 
+    ### Makers of estimation objects. 
     def make_spacecraft( 
             self, 
             varying: bool= False,
@@ -264,7 +264,7 @@ class runSet ():
             # Applies value if matching spacecraft name.
             # NOTE: Assumes same value is applied to all parameters. 
             if varying:
-                assert( varyingParameter is not None )
+                assert( varyingParameter and value is not None )
                 # Varying parameter keys will be names of observation.
                 if sc[ 'name' ] in varyingParameter.keys():
                     # Matches the desired parameter. 
@@ -371,10 +371,10 @@ class runSet ():
             # Applies value if matching observation name.
             # NOTE: Assumes same value is applied to all parameters. 
             if varying:
-                assert( varyingParameter is not None )
+                assert( varyingParameter and value is not None )
                 # Varying parameter keys will be names of observation.
                 if obs[ 'name' ] in varyingParameter.keys():
-                    # Matches the desired parameter. 
+                    # Applies parameter to specific observation. 
                     obs[ varyingParameter[ obs['name'] ] ] = value
 
             # Matches observation links with available bodies.
@@ -515,49 +515,9 @@ class runSet ():
             initialStateOffset= self.estimationProperties[ 'state_offset' ]
         )
 
-    # Save set information and outcomes. 
-    # TODO: Might be deprecated. 
-    def save_set_info(
-                self,
-                misc: str= (''),
-                setInfoFilename: str= SETINFO
-            ) -> None:
-                '''Writes description of set. Parameters and outcome of each run.
-                
-                Args:
-                    misc (list[str]): OPTIONAL. Additional information.
-                    setInfoFilename (str): String. Info file name. Defaults to 'set_info.txt
-                ''' 
-
-                # Iterates through run outcomes and list. Assumes same arrangement.
-                with open( self.setPath + setInfoFilename, "w" ) as file:
-                    file.write( "# ==================== SET OUTCOMES ====================\n")
-                    file.write( f'# - Parameter: {self.parameter}\n')
-                    
-                    # Write run parameters and outcome. 
-                    for i, values in enumerate( self.paramVals ):
-                        # If large run duration gives info in hours. 
-                        # TODO: Give this in proper time units. More readable. 
-                        # (But more automatable? Maybe as a separate value)
-                        if self.runDuration[i]/60 > 120: 
-                            duration = self.runDuration[i] / 60**2
-                            units = 'hrs'
-                        else: 
-                            duration = self.runDuration[i] / 60
-                            units = 'mins'
-
-                        # Writes info. 
-                        file.write( 
-                            f'# - RUN {i + 1}\n'
-                            f'# Parameter Value: {values}\n'
-                            f'# Outcome: {self.runOutcome[i]}\n'
-                            f'# Duration: {duration} {units}\n')
-                        
-                    # Write miscellaneous additions. 
-                    if misc: 
-                        assert misc is list[ str ]
-                        for line in misc.splitlines():
-                            file.write(f'# {line}\n')
+        # Checks size of design matrix. 
+        self.designRows, self.designCols = \
+            self.estimator.design_matx_size( observationsList= self.obsList )
 
     def run_set( self ): 
 
@@ -577,7 +537,7 @@ class runSet ():
                 pass
             case 'obs_properties': 
                 print( 'Observation properties sweep started.' )
-                #self.observation_sweep()
+                self.observation_sweep()
             case _:
                 raise ValueError(
                     f'Top-level parameter not recognized. Got: {self.parameter[0]}'
@@ -670,6 +630,7 @@ class runSet ():
                 # End counting and save. 
                 self.runDuration.append( 
                     endTime - startTime + realityRuntime )
+                self.save_run_info()
 
                 self.runNum += 1
 
@@ -764,6 +725,8 @@ class runSet ():
                 print( 'Outputting analysis...' )
                 self.run_analysis()
 
+                self.save_run_info()
+
                 # Saves run as success.
                 self.runOutcome.append( 1 )
                 # End counting and save. Adds reality propagation time. 
@@ -804,7 +767,8 @@ class runSet ():
 
                 self.make_spacecraft(
                     varying= True,
-                    varyingParameter= self.parameter[1]
+                    varyingParameter= self.parameter[1],
+                    value= value
                 )
 
                 # Make real environment and observations.
@@ -825,6 +789,8 @@ class runSet ():
                 # Run analysis. 
                 print( 'Outputting analysis...' )
                 self.run_analysis()
+
+                self.save_run_info()
                 
                 # Saves run as success.
                 self.runOutcome.append( 1 )
@@ -844,6 +810,73 @@ class runSet ():
         # Save set info on completion. 
         self.save_set_info()
 
+    def observation_sweep( self ):
+
+        # Creates common elements. 
+        self.make_spacecraft()
+        self.make_ground_stations()
+        self.make_real_environment()
+        self.make_ref_environment()
+
+        # Propagates reality once. 
+        startTime = time.process_time()
+        print('Simulating reality...')
+        self.run_reality( save= False )
+        realityRuntime = startTime - time.process_time()
+
+        i = 1
+        for value in self.paramVals:
+            # Progress report. 
+            print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
+            i += 1
+
+            # Create run folder.
+            self.runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
+                                                number= self.runNum + 1)
+
+            # Save reality propagation.
+            self.save_propagation() 
+
+            # Reads process start time. 
+            startTime = time.process_time()
+
+            try:
+                # Make unique observations. 
+                self.make_observations(
+                    varying= True,
+                    varyingParameter= self.parameter[1],
+                    value= value
+                )
+                print('Simulating observations...')
+                self.run_observations()
+
+                # Estimate parameters. 
+                self.make_estimator()
+                print( 'Estimating parameters...' )
+                self.run_estimation()
+                # Run analysis. 
+                print( 'Outputting analysis...' )
+                self.run_analysis()
+
+                self.save_run_info()
+                
+                # Saves run as success.
+                self.runOutcome.append( 1 )
+                # End counting and save. Adds reality propagation time. 
+                self.runDuration.append( 
+                    time.process_time() - startTime + realityRuntime
+                )
+
+                self.runNum += 1
+            except Exception: 
+                            
+                self.raise_run_failure( startTime= startTime )
+
+                continue
+
+        # Save set info on completion. 
+        self.save_set_info()
+            
     def set_dependent_variables( 
         self,
         mainSpacecraftName: str,
@@ -871,7 +904,7 @@ class runSet ():
         ]
         if extraVariables: self.dependentVariables += extraVariables
 
-    # Separate function for saving crash log. 
+    ### Crash log. 
     def raise_run_failure( self, startTime: float ):
 
         crashFile = f'crash_log_{self.runNum+1}.txt'
@@ -890,91 +923,6 @@ class runSet ():
 
         # Increase run number. 
         self.runNum += 1
-
-
-    """ def observation_sweep( self ):
-
-        # Make common elements. 
-        self.make_spacecraft()
-        self.make_ground_stations()
-        self.make_environments()
-        self.make_estimator()
-
-        # Run common reality.
-        self.run_reality()
-
-        for value in self.paramVals:
-            # Create run folder.
-            self.runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
-                                             number= self.runNum + 1)
-
-            # Start counting time. 
-            startTime = time.process_time()
-
-            # Make unique observations and estimation objects.
-            self.make_observations( 
-                varying= True, 
-                varyingObs= self.parameter[1],
-                varyingParameter= self.parameter[2],
-                value= value )
-            
-            self.run_observations()
-            self.run_estimation() """
-
-        
-    # TODO: Might be deprecated with use of input yaml. 
-    def save_run_info(
-        self,
-        runInfoFilename: str= RUNINFO,
-        misc: str= ('')
-    ): 
-        runDescription = (
-            ' ==================== RUN DESCRIPTION ====================\n'
-            ' All units are given in SI base units unless indicated otherwise.\n'
-            ' I.e meters, m/s, seconds, etc.\n'
-            ' Dates are provided in DD-MM-YYYY and J2000.\n' \
-            ' Observation parameters are given with each row corresponding to\n' 
-            ' an observable. Columns given as: Name - Interval - Noise Sigma\n'
-            ' === TIMELINE ===\n'
-            f' Start Date (J2000):      {self.runInfo['startDate']} ({self.runInfo['startEpoch']})\n'
-            f' End Date (J2000):        {self.runInfo['endDate']} ({self.runInfo['endEpoch']})\n'
-            f' Arc Length:              {self.runInfo['arcLength']/60**2} hrs\n'
-            ' === INTEGRATION PARAMETERS ===\n'
-            f' Method:                  {self.runInfo['integMethod']}\n'
-            f' Integration Time Step:   {self.runInfo['integStep']}\n'
-            ' === ESTIMATION PARAMETERS ===\n'
-            f' Real Environment:        {self.runInfo['environmentReal']}\n'
-            f' - Harmonics Degree:      {self.runInfo['degreeReal']}\n'
-            f' Reference Environment:   {self.runInfo['environmentReference']}\n'
-            f' - Harmonics Degree:      {self.runInfo['degreeReference']}\n'
-            f' State Offset:            {self.runInfo['stateOffset']}\n'
-            f' Convergence Limit:       {self.runInfo['convergenceLimit']}\n'
-            f' Max Iterations:          {self.runInfo['maxIters']}\n'
-            f' Estimated Degree:        {self.runInfo['degreeEstimated']}\n'
-            ' === OBSERVATION PARAMETERS ===\n'
-        )
-
-         # Iterates through run outcomes and list. Assumes same arrangement.
-        with open( self.runPath + runInfoFilename, "w" ) as file:
-            # Write description. 
-            for line in runDescription.splitlines():
-                file.write( f"#{line}\n")
-
-            # Write observation parameters table. 
-            for name, values in self.runInfo['observParameters']:
-                file.write( f'# {name}: ' )
-                np.savetxt( file, [ values ], fmt= ["%10.2f s", "%10.3e"], delimiter= "," )
-
-            # Write flags and values. 
-            file.write( ' === FLAGS ===\n' )
-            for flag, value in self.runInfo['flags']:
-                file.write(f'# -{flag}:{value}\n')
-
-            # Write miscellaneous additions. 
-            if misc: 
-                assert misc is list[ str ]
-                for line in misc.splitlines():
-                    file.write(f'# {line}\n')
 
     def run_reality( self, save: bool= True ):
         ''' Propagates the real environment and saves its states and gravity
@@ -1064,6 +1012,7 @@ class runSet ():
             observationCollection= self.obsCollection,
             printEstimationOutput= printOutput,
             aprioriCov= False,
+            saveDesignMatrix= False,
             kaulaParam= 10**-5
         )
         self.harmonicsEstimated = harmonicsClass.from_estimator(
@@ -1077,7 +1026,8 @@ class runSet ():
 
         if save: self.estimator.save_estimation_object( 
             filePath= self.runPath + 'estimation_output' )
-        
+
+    ### Analysis.         
     def run_analysis( self, corrSymm: bool= True ):
 
         # Save correlation matrix. 
@@ -1127,9 +1077,16 @@ class runSet ():
 
         # TODO: Isolate from run_analysis. 
         # TODO: Atomize run_analysis. 
-        self.rms_analysis()
+        self.analysis_rms()
+        self.analysis_design_matx( save= False )
 
-    def rms_analysis( 
+    def analysis_design_matx( self, save: bool= False ):
+
+        if save: self.estimator.save_design_matrix( 
+            filePath= self.runPath + 'design_matrix.csv' 
+            ) 
+
+    def analysis_rms( 
         self,
         save: bool= True,
         plotCompare: bool= True,
@@ -1200,7 +1157,58 @@ class runSet ():
                 )
             
 
-    ### Saving methods for simulation results.
+    ### Saving. 
+    def save_set_info(
+            self,
+            misc: str= (''),
+            setInfoFilename: str= SETINFO
+        ) -> None:
+            '''Writes description of set. Parameters and outcome of each run.
+            
+            Args:
+                misc (list[str]): OPTIONAL. Additional information.
+                setInfoFilename (str): String. Info file name. Defaults to 'set_info.txt
+            ''' 
+
+            # Iterates through run outcomes and list. Assumes same arrangement.
+            with open( self.setPath + setInfoFilename, "w" ) as file:
+                file.write( "# ==================== SET OUTCOMES ====================\n")
+                file.write( f'# - Parameter: {self.parameter}\n')
+                
+                # Write run parameters and outcome. 
+                for i, values in enumerate( self.paramVals ):
+                    # If large run duration gives info in hours. 
+                    # TODO: Give this in proper time units. More readable. 
+                    # (But more automatable? Maybe as a separate value)
+                    if self.runDuration[i]/60 > 120: 
+                        duration = self.runDuration[i] / 60**2
+                        units = 'hrs'
+                    else: 
+                        duration = self.runDuration[i] / 60
+                        units = 'mins'
+
+                    # Writes info. 
+                    file.write( 
+                        f'# - RUN {i + 1}\n'
+                        f'# Parameter Value: {values}\n'
+                        f'# Outcome: {self.runOutcome[i]}\n'
+                        f'# Duration: {duration} {units}\n')
+                    
+                # Write miscellaneous additions. 
+                if misc: 
+                    assert misc is list[ str ]
+                    for line in misc.splitlines():
+                        file.write(f'# {line}\n')
+
+    def save_run_info( self ):
+        # Save shape and size of design matrix. 
+        designMatxShape = [ self.designRows, self.designCols ]
+
+        with open( self.runPath + 'run_info.txt', "w" ) as file:
+            file.write( '===== DESIGN MATRIX =====\n')
+            file.write( f'Shape: {designMatxShape}\n' )
+            file.write( f'Size: {self.designRows * self.designCols}\n' )
+    
     def save_propagation( self ):
 
         # Saves reality propagation to overall run directory. 
@@ -1223,119 +1231,58 @@ class runSet ():
         )
 
     def save_estimation_results( self ): pass 
+         
+    # TODO: Might be deprecated with use of input yaml. 
+    """ def save_run_info(
+        self,
+        runInfoFilename: str= RUNINFO,
+        misc: str= ('')
+    ): 
+        runDescription = (
+            ' ==================== RUN DESCRIPTION ====================\n'
+            ' All units are given in SI base units unless indicated otherwise.\n'
+            ' I.e meters, m/s, seconds, etc.\n'
+            ' Dates are provided in DD-MM-YYYY and J2000.\n' \
+            ' Observation parameters are given with each row corresponding to\n' 
+            ' an observable. Columns given as: Name - Interval - Noise Sigma\n'
+            ' === TIMELINE ===\n'
+            f' Start Date (J2000):      {self.runInfo['startDate']} ({self.runInfo['startEpoch']})\n'
+            f' End Date (J2000):        {self.runInfo['endDate']} ({self.runInfo['endEpoch']})\n'
+            f' Arc Length:              {self.runInfo['arcLength']/60**2} hrs\n'
+            ' === INTEGRATION PARAMETERS ===\n'
+            f' Method:                  {self.runInfo['integMethod']}\n'
+            f' Integration Time Step:   {self.runInfo['integStep']}\n'
+            ' === ESTIMATION PARAMETERS ===\n'
+            f' Real Environment:        {self.runInfo['environmentReal']}\n'
+            f' - Harmonics Degree:      {self.runInfo['degreeReal']}\n'
+            f' Reference Environment:   {self.runInfo['environmentReference']}\n'
+            f' - Harmonics Degree:      {self.runInfo['degreeReference']}\n'
+            f' State Offset:            {self.runInfo['stateOffset']}\n'
+            f' Convergence Limit:       {self.runInfo['convergenceLimit']}\n'
+            f' Max Iterations:          {self.runInfo['maxIters']}\n'
+            f' Estimated Degree:        {self.runInfo['degreeEstimated']}\n'
+            ' === OBSERVATION PARAMETERS ===\n'
+        )
 
- 
+         # Iterates through run outcomes and list. Assumes same arrangement.
+        with open( self.runPath + runInfoFilename, "w" ) as file:
+            # Write description. 
+            for line in runDescription.splitlines():
+                file.write( f"#{line}\n")
 
-""" 
-class noiseSet ( runSet ):
-    
-    def __init__(
-        self, 
-        setParamsList: list[dict], 
-        resultsPath: str = 'results/', 
-        forceSetNum: bool = False, 
-        setNumForced: int = 0, 
-        forceRunNum: bool = False, 
-        runNumForced: int = 0
-        ) -> None:
-        '''Class for sets of instrument noise estimates. Set parameter list
-        must be a list of dictionaries whose keys are observation types and values 
-        the noise sigmas.
-        
-        Args:
-            resultsPath (str): String with path of overall results folder. 
-            setParamsList (list[dict]): List of dictionary set parameters. 
-            Should be formatted such that each dictionary's keys are the noise
-            types and values the noise sigmas to be used for that specific combination.
+            # Write observation parameters table. 
+            for name, values in self.runInfo['observParameters']:
+                file.write( f'# {name}: ' )
+                np.savetxt( file, [ values ], fmt= ["%10.2f s", "%10.3e"], delimiter= "," )
 
-        '''
+            # Write flags and values. 
+            file.write( ' === FLAGS ===\n' )
+            for flag, value in self.runInfo['flags']:
+                file.write(f'# -{flag}:{value}\n')
 
-        super().__init__(setParamsList, resultsPath, forceSetNum, setNumForced, 
-                         forceRunNum, runNumForced)
+            # Write miscellaneous additions. 
+            if misc: 
+                assert misc is list[ str ]
+                for line in misc.splitlines():
+                    file.write(f'# {line}\n') """
 
-    def run_common( self, **kwargs ) -> None: 
-
-        # Only required to propagate reality once. 
-        self.run_reality()
-
-    def run_single(
-        self, 
-        parameters, 
-        initialStateOffset: NDArray= np.zeros(6),
-        maxIterations: int= 10,
-        estimatedDegree: int= 10,
-
-        **kwargs
-    ) -> None:
-        '''Single run for observation noise estimate set. Parameters here
-        correspond to a dictionary whose keys are the observation types and
-        values their noise sigma.'''
-
-        # Requires computing observations on each new run. 
-        self.run_observations( observationClasses= self.observationsList,
-                               observationDict= parameters )
-
-        self.run_estimation( initialStateOffset= initialStateOffset,
-                             maxIterations= maxIterations,
-                             estimationDegree= self.estimatedDegree )
-
-        self.run_analysis( fullCorrMatx= 0 )
-
-
-class simTimeSet ( runSet ):
-
-    def __init__(
-        self, 
-        setParamsList: list[dict], 
-        resultsPath: str = 'results/', 
-        forceSetNum: bool = False, 
-        setNumForced: int = 0, 
-        forceRunNum: bool = False, 
-        runNumForced: int = 0
-        ) -> None:
-        '''Class for set of estimates using different total simulation time.
-        setParamsList should be given as a list of dictionaries, each of which
-        has a single key and value attributed to it. 
-        
-        Args:
-            resultsPath (str): String with path of overall results folder. 
-            setParamsList (list[dict]): List of dictionary set parameters. 
-            Should be formatted such that each dictionary has a single key and
-            whose only value is the simulation duration in seconds.
-        '''
-
-        super().__init__(setParamsList, resultsPath, forceSetNum, setNumForced, 
-                            forceRunNum, runNumForced)
-
-    # No common items. 
-    def run_single( 
-        self, 
-        parameters, 
-        initialStateOffset: NDArray= np.zeros(6),
-        maxIterations: int= 10,
-        estimatedDegree: int= 10,
-        observationsDict: dict= {'sst_range':0.0,'dsn_doppler':0.0},
-        
-        **kwargs ):
-
-        # Sets new values for simulation time. 
-        assert isinstance( parameters, dict )
-        self.estimator.set_simulation_time( simTime= float( *parameters.values() ) )
-
-        
-
-        self.run_reality()
-
-        self.run_observations( observationClasses= self.observationsList,
-                               observationDict= observationsDict )
-        
-        self.run_estimation( initialStateOffset= initialStateOffset,
-                             maxIterations= maxIterations,
-                             estimationDegree= estimatedDegree )
-
-        self.run_analysis( fullCorrMatx= 0 )
-
-
-class degreeSet ( runSet ): pass
-
- """
