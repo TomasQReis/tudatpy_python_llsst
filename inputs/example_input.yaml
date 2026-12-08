@@ -2,13 +2,23 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - est_properties
-    - total_len
-    - total_days
+    - obs_properties
+    - obs_1:
+      - interval
+      - count_time
+      obs_2:
+      - interval
+      - count_time 
+      obs_3:
+      - interval
+      - count_time 
+      obs_4:
+      - interval
+      - count_time 
   param_values:             # :list[ float ]
-    - 1
-    - 2 
-    - 3
+    - 40.0
+    - 20.0
+    - 10.0
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -36,7 +46,7 @@ est_properties:
     start_second: 0         # Second
   total_len: 
     total_days: 0           # Days
-    total_hours: 3          # Hours
+    total_hours: 8          # Hours
     total_minutes: 0        # Minutes
 
 # ===== ENVIRONMENT PROPERTIES =====
@@ -45,7 +55,7 @@ env_properties:
 
   # == REALITY ==
   real_env:
-    step: 5.0              # :float
+    step: 10.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int

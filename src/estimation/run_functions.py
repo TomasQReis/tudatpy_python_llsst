@@ -433,12 +433,12 @@ class runClass ( setClass ):# ==================================================
 
         # Make and run estimator.
         self.make_estimator()
+        self.save_run_info()
         log_memory( self.memoryLog, 'estimator created' )
         self.run_estimation()
         log_memory( self.memoryLog, 'estimation done' )
 
         # Saving.
-        self.save_run_info()
         self.save_propagation()
         self.save_observations()
 
@@ -833,7 +833,6 @@ class runClass ( setClass ):# ==================================================
 
         if save: self.estimator.save_estimation_object( 
             filePath= self.runPath + 'estimation_output' )
-
 
     ### Analysis.         
     def run_analysis( self, corrSymm: bool= True ):
