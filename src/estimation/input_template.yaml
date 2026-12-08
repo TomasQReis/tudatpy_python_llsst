@@ -8,9 +8,11 @@ set_properties:
     - <sub_sub_key>
     # OR...
     #- <top_key>
-    #-  <name_1>: <param_key>         # Name here refers to the name of spacecraft,
-    #   <name_2>: <param_key>         # or ground station. Parameter is one of 
-    # Etc...                          # its values. 
+    #-  <obj_1>:                  # Obj here refers to the spacecraft, ground
+    #     - <param_key_1>         # station or observation (obs_1, sc_2, etc). 
+    #     - <param_key_2>         # Parameter keys.
+    #   <obj_2>:                 
+    #     - <param_key>           # NOTE: All of these will be assigned the same value. 
   param_values:                               # :list[ float | int ]
     - val1                            # Mind the space after the dash
     - val2 
