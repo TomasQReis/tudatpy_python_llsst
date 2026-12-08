@@ -2,24 +2,13 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - obs_properties
-    - obs_1:
-      - interval
-      - count_time
-      obs_2:
-      - interval
-      - count_time 
-      obs_3:
-      - interval
-      - count_time 
-      obs_4:
-      - interval
-      - count_time
+    - env_properties
+    - ref_env
+    - step
   param_values:             # :list[ float ]
     - 80.0
     - 40.0
     - 20.0
-    - 10.0
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -150,8 +139,8 @@ obs_properties:
       - roci_A
       - roci_B                 
 
-    interval: 5.0          # :float  
-    count_time: 5.0         # :float
+    interval: 20.0         # :float  
+    count_time: 20.0         # :float
 
     noise_s: 0.0            # :float
     weight_s: 0.000001          # :float
@@ -163,8 +152,8 @@ obs_properties:
       - roci_B
       - roci_A                        
 
-    interval: 5.0          # :float  
-    count_time: 5.0         # :float
+    interval: 20.0          # :float  
+    count_time: 20.0         # :float
 
     noise_s: 0.0            # :float
     weight_s: 0.000001           # :float
