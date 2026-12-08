@@ -266,7 +266,7 @@ class yamlInput ():
     def alter_data( 
         self, 
         value, 
-        keys: list[ str ],
+        keys: list[ str | dict ],
         create: bool= False ):
         """Sets a value in class data, using a list of keys.
     
@@ -286,15 +286,23 @@ class yamlInput ():
             {'env_properties': {'ref_env': {'step': 30.0}}}
         """
 
-
         current = self.data
-        for key in keys[ :-1 ]:                  # walk down to the parent of the last key
-            if key not in current:
-                if not create:
-                    raise KeyError( f"{key!r} not found while following {keys}" )
-                current[ key ] = {}
-            current = current[ key ]
-        current[ keys[ -1 ] ] = value            # assign at the last level
+        # If second key is dict (Sc, Gs or observations) 
+        if isinstance( keys[ 1 ], dict ):       
+            for key, items in keys[ 1 ].items():  # Sweep keys 
+                # Sweeps through values that need to be changed. 
+                for item in items: current[ keys[0] ][ key ][ item ] = value
+        else:
+            
+            for key in keys[ :-1 ]:         # walk down to the parent of the last key
+                if key not in current:
+                    if not create:
+                        raise KeyError( f"{key!r} not found while following {keys}" )
+                    current[ key ] = {}
+                current = current[ key ]
+            current[ keys[ -1 ] ] = value   # assign at the last level
+
+
 
     def get_template_keys( self ): 
         return self.templateKeys
