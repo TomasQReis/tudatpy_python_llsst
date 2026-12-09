@@ -2,37 +2,26 @@
 set_properties:
   # Set varying parameter
   parameter:                # :list [ str ]
-    - obs_properties
-    - obs_1:
-      - interval
-      - count_time
-      obs_2:
-      - interval
-      - count_time 
-      obs_3:
-      - interval
-      - count_time 
-      obs_4:
-      - interval
-      - count_time 
+    - env_properties
+    - ref_env
+    - arc_len
   param_values:             # :list[ float ]
-    - 40.0
-    - 20.0
-    - 10.0
+    - 7200.0
+    - 0.0
 
 
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
-  est_degree: 10             # :int 
+  est_degree: 5             # :int 
   max_iters: 5              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
-  - 0.0    
-  - 0.0 
-  - 0.0 
-  - 0.0 
-  - 0.0 
-  - 0.0 
+  - 10.0    
+  - 10.0 
+  - 10.0 
+  - 0.1 
+  - 0.1 
+  - 0.1 
   apriori_cov: 1
 
 
@@ -46,7 +35,7 @@ est_properties:
     start_second: 0         # Second
   total_len: 
     total_days: 0           # Days
-    total_hours: 8          # Hours
+    total_hours: 6          # Hours
     total_minutes: 0        # Minutes
 
 # ===== ENVIRONMENT PROPERTIES =====
@@ -59,7 +48,7 @@ env_properties:
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 10               # :int
+    degree: 5               # :int
     custom_flag: 1          # :int (0 or 1)
     custom_file: models/gravity/gggrx_420l_formatted.csv        # :str (local path)
 
@@ -67,11 +56,11 @@ env_properties:
 
   # == REFERENCE ==
   ref_env:
-    step: 20.0              # :float
+    step: 10.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 10               # :int
+    degree: 5               # :int
     custom_flag: 1          # :int (0,1)
     custom_file: models/gravity/lp150q_formatted.csv         # :str (local path)
 
@@ -139,7 +128,7 @@ gs_properties:
 obs_properties:
   obs_num: 4
 
-  obs_margin: 900.0            
+  obs_margin: 600.0            
 
   obs_1:
     name: sst_1             # :str
@@ -149,7 +138,7 @@ obs_properties:
       - roci_B                 
 
     interval: 20.0          # :float  
-    count_time: 5.0         # :float
+    count_time: 20.0         # :float
 
     noise_s: 0.0            # :float
     weight_s: 0.0           # :float
@@ -162,7 +151,7 @@ obs_properties:
       - roci_A                        
 
     interval: 20.0          # :float  
-    count_time: 5.0         # :float
+    count_time: 20.0         # :float
 
     noise_s: 0.0            # :float
     weight_s: 0.0           # :float
@@ -175,7 +164,7 @@ obs_properties:
       - roci_A                   
 
     interval: 20.0                     
-    count_time: 10.0           
+    count_time: 20.0          
 
     noise_s: 0.0                
     weight_s: 0.0
@@ -188,7 +177,7 @@ obs_properties:
       - roci_B                 
 
     interval: 20.0                    
-    count_time: 10.0              
+    count_time: 20.0          
 
     noise_s: 0.0                      
     weight_s: 0.0

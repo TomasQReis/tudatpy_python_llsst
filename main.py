@@ -40,157 +40,35 @@ if __name__ == "__main__":
     )        
 
     currentSet.run_set()
+
+    # TESTING
+
+    """ from src.estimation.multiarc import multiArcEstimator
+
+    # Create test environments. 
+    testRun = runClass(
+        inputPath= 'src/tests/files/multiarc_tests/test_input.yaml',
+        runPath= 'src/tests/files/multiarc_tests/',
+        parameter= ['env_properties','ref_env','step'],
+        value= 20.0,
+        runNum= 1
+    )        
+
+    testRun.make_essentials()
+    testRun.run_reality()
+    testRun.run_observations()
+    testRun.make_estimator()
+
+    estimator = multiArcEstimator(
+        envRef= testRun.envRef,
+        envReal= testRun.envReal,
+
+        observationModelSettings= testRun.obsMerged.observationModelSettings,
+        observationCollection= testRun.obsCollection
+    )
+
+    oldStates = estimator.envRef.spacecraftInitialStates.flatten()
+    print( oldStates )
+    estimator.initial_states( perArcIterations= 5 )
+    print( estimator.arcEstOutput.final_parameters - oldStates ) """
     
-    if externalSimArgs := False:
-
-        thisSet = simTimeSet(
-        resultsPath= 'results/',
-        setParamsList= simDurationList
-        )
-        thisSet.set_estimator( estimator= estimator,
-            observationsList= observationsList )
-        thisSet.set_dependent_variables(
-            mainSpacecraftName= grailList[0].name,
-            centralBodyName= 'Moon'
-        ) 
-        thisSet.run_set( initialStateOffset= stateOffset, maxIterations= 15,
-                         estimatedDegree= 10, observationsDict= observationsDict )
-    
-
-    ### TEST WITH A LIST OF SIMULATION TOTAL TIMES ###
-    if iterateSimulationTime:= False:
-
-        simLength = 14      # Days
-
-        # Max degrees.
-        environmentDegree   = 10
-        estimatedDegree     = 10
-
-
-        baselineOffset = np.array( [ 10, 10, 10, 0.001, 0.001, 0.001 ] )
-        
-        ### Environment and estimation parameters.
-        # Initial epoch. 
-        simStartDate    = [2001, 1, 1, 0, 0, 0]
-        simStartEpoch= convert_to_j2000(simStartDate)
-
-        # Final Epoch 
-        simEndEpoch= simStartEpoch + simLength * (24*60**2)
-
-        # Simulation arcLengths
-        arcLength = 24 * (60**2) 
-
-        # Propagation time step
-        propTimeStep = 60*1    # s 
-
-        intParamsDict = {
-            'startEpoch': simStartEpoch,
-            'endEpoch': simEndEpoch,
-            'arcLength': arcLength,
-            'timeStep': propTimeStep
-        }
-        
-        # Dictionary of noise values. 
-
-        noise1 = { 'sst_range_noise': 0.0, 'doppler_noise': 0.0 }
-        noise2 = { 'sst_range_noise': KBRRSIGMA, 'doppler_noise': DSNSIGMA }
-        noise3 = { 'sst_range_noise': KBRRSIGMA*2, 'doppler_noise': DSNSIGMA*2 }
-        noise4 = { 'sst_range_noise': KBRRSIGMA*4, 'doppler_noise': DSNSIGMA*4 }
-
-        noiseList = [ noise1 ]
-
-        noiseDict  = {
-            'sst_range_noise' : [KBRRSIGMA],
-            'doppler_noise' : [DSNSIGMA]
-        }
-        # Initial state offset for each arc. 
-        initialStateOffset = np.array( [1, 1, 1, 1e-3, 1e-3, 1e-3] ) # [m,m,m,m/s,m/s,m/s]
-
-        # Environment definition.
-        environmentReality = moonEnvironment(
-            level= 3,
-            simStartEpoch= intParamsDict["startEpoch"],   # type: ignore
-            simEndEpoch= intParamsDict["endEpoch"],       # type: ignore
-            timeStep= 20.0,         # type: ignore
-
-            arcLength= 0.0,
-            skipArcCheck= True,
-
-            spacecrafts= grailList,
-            groundStations= [ grazStation ],
-
-            customHarmonicsBool= True,
-            customHarmonicsFile= GGRX420L,
-            harmonicsMaxDegree= environmentDegree,
-        )
-        environmentReference = moonEnvironment(
-            level= 3,
-            simStartEpoch= intParamsDict["startEpoch"],   # type: ignore
-            simEndEpoch= intParamsDict["endEpoch"],       # type: ignore
-            timeStep= 40.0,         # type: ignore
-
-            arcLength= 0.0,
-            skipArcCheck= True,
-
-            spacecrafts= grailList,
-            groundStations= [ grazStation ],
-
-            customHarmonicsBool= True,
-            customHarmonicsFile= GGRX420L,
-            harmonicsMaxDegree= environmentDegree,
-        )
-
-
-        # Observations 
-        ### Observations objects. 
-        grailSSTObservations = oneWayDopplerObservationsClass(
-            environmentReal= environmentReality,
-            linkGroups= sstLinks,
-
-            intervals= [20.0],
-
-            noiseSigma= 0.0,
-            weightSigma= 0.0,
-            countTime= KBRRCOUNT,
-
-            epochMargin= 0.5*60**2,
-
-            name= 'sst_range_noise'
-        )
-        grailDSNObservations = oneWayDopplerObservationsClass(
-            environmentReal= environmentReality,
-            linkGroups= dsnXBandLinks,
-
-            intervals= [20.0],
-
-            noiseSigma= 0.0,
-            weightSigma= 0.0,
-            countTime= DSNCOUNT,
-
-            epochMargin= 0.5*60**2,
-
-            name= 'doppler_noise'
-        )
-
-        ### Estimator object.
-        estimator = estimatorClass(
-            environmentReal= environmentReality,
-            environmentReference= environmentReference,
-
-            harmonicsDegreeReal= environmentDegree,
-            harmonicsDegreeReference= environmentDegree
-        )
-
-        thisSet = noiseSet(
-            resultsPath= 'results/',
-            setParamsList= noiseList
-        )
-        thisSet.set_estimator( estimator= estimator,
-            observationsList= [grailSSTObservations, grailDSNObservations] )
-        thisSet.set_dependent_variables(
-            mainSpacecraftName= grailList[0].name,
-            centralBodyName= 'Moon'
-        ) 
-        thisSet.run_set( initialStateOffset= np.zeros(6), 
-                         maxIterations= 5,
-                         estimatedDegree= 10 )
