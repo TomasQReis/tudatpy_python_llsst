@@ -656,7 +656,9 @@ class environmentClass ():
 
         # Save arc epochs. 
         singleArcStates = result2array( singleArcResults.state_history )
-        arcLimits = [ singleArcStates[0:0], singleArcStates[-1,0] ]
-        with open( 'arc_limits.yaml', 'w' ) as file:
+
+        arcLimits = [ float( singleArcStates[0,0] ), 
+                      float( singleArcStates[-1,0])]
+        with open( fileDir + 'arc_limits.yaml', 'w' ) as file:
             file.write( yaml.dump( arcLimits ) )
 
