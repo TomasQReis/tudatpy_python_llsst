@@ -2,24 +2,21 @@
 ### Tudat imports. 
 from tudatpy import dynamics
 from tudatpy import estimation
+from tudatpy.estimation import estimation_analysis
 
-from tudatpy.estimation.estimation_analysis import CovarianceAnalysisInput
-
-from tudatpy.estimation.observations.observations_processing import \
-    observation_parser
 from tudatpy.estimation.observations import \
     ObservationCollection
     
 ### Local imports. 
 from src.environment.environment import environmentClass 
 from src.observations.observation_class import \
-    merge_observations, observationsClass, ObservationModelSettings
-from src.estimation.analysis import ANALYSISFILE, RESIDFILE, ERRFILE
+    observationsClass, ObservationModelSettings
+from src.estimation.analysis import RESIDFILE, ERRFILE
 
 
 ### External imports.
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike
 from typing import Sequence
 
 
@@ -114,28 +111,6 @@ class estimatorClass ():
         self.maxIterations = maximumIterations
         self.maxResidual = maximumResidual
 
-    # TODO: Possibly deprecated. 
-    def propagate_reality ( 
-        self,
-        dependentVariables: list= [],
-        ):
-        '''Propagate reality and initialize propagation settings for a priori
-        information. Optionally adds dependent values to save for the reality 
-        propagation.
-        Args:
-            dependentVariables (list): List of dependent variable settings.
-        '''
-
-        ### Propagate reality 
-        self.envReal.make_propagation_settings(
-            dependentVariables= dependentVariables,
-
-            keepEnvironment= True,
-        )
-
-        # Save propagation results. 
-        self.envReal.propagate()
-
     def set_initial_state_offset(
         self,
         initialStateOffset: ArrayLike= np.zeros(6),
@@ -188,49 +163,6 @@ class estimatorClass ():
             initialStatesArray= initialStatesArray
         )
 
-    # TODO: Possibly deprecated. 
-    def set_simulation_time( self, simTime: float ):
-        '''Will give a new value to the simEndEpoch time of associated
-        environments. NOTE: It is necessary to remake propagation settings after 
-        this.
-        
-        ### Args:
-            simTime (float): New simulation time, given in seconds. '''
-
-        newEndEpoch = self.envReal.simStartEpoch + simTime
-
-        # Give new attribute value.
-        self.envReal.simEndEpoch = newEndEpoch
-        self.envRef.simEndEpoch = newEndEpoch
-
-
-    def make_observations ( 
-        self,
-        observationsList: list[ observationsClass ],
-        weighObservations: bool= False,
-        ):
-
-        ### Simulate observations. 
-        # Converts to merged observations class.
-        self.observations = merge_observations(
-            observationList = observationsList
-            )
-
-        # Simulates observations. 
-        self.observationCollection = self.observations.simulate_observation()
-
-        if weighObservations:
-            # Iterates through observation objects 
-            for observations in observationsList:
-                if observations.weightSigma > 0:
-                    # Sets observation weight from class attributes. 
-                    self.observationCollection.set_constant_weight(
-                        weight= 1 / (observations.weightSigma)**2,
-                        observation_parser= observation_parser(
-                            link_ends= observations.linkEndIds
-                        )
-                    )
-            
     def make_estimation ( 
             self,
             observationModelSettings: Sequence[ ObservationModelSettings ],
@@ -322,7 +254,7 @@ class estimatorClass ():
         )
 
         ### Create estimator.
-        estimator = estimation.estimation_analysis.Estimator(
+        estimator = estimation_analysis.Estimator(
             bodies= self.envRef.systemOfBodies,
             estimated_parameters= parameterSet,
             observation_settings= observationModelSettings,
@@ -335,9 +267,9 @@ class estimatorClass ():
         else: self.aprioriCovMatx = []
 
         # Estimator settings.
-        estimatorSettings = estimation.estimation_analysis.EstimationInput(
+        estimatorSettings = estimation_analysis.EstimationInput(
             observations_and_times= observationCollection,
-            convergence_checker= estimation.estimation_analysis.estimation_convergence_checker(
+            convergence_checker= estimation_analysis.estimation_convergence_checker(
                 maximum_iterations= self.maxIterations,
                 minimum_residual_change= self.maxResidual
             ),
@@ -352,11 +284,13 @@ class estimatorClass ():
 
         )
         
-
         ### Perform parameter estimation.
         self.estimationOutput = estimator.perform_estimation(
             estimation_input= estimatorSettings
         )
+
+
+        
 
     # NOTE: Might need a refactor. 
     def get_observations(
@@ -528,7 +462,6 @@ class estimatorClass ():
             fname= filePath,
             X= self.estimationOutput.design_matrix
         )
-
 
     # TODO: Might need a refactor. 
     def save_estimation_analysis( 
@@ -702,3 +635,4 @@ class estimatorClass ():
             print( f'WARNING: Number of terms in design matrix: {rows*cols}')
 
         return rows, cols
+
