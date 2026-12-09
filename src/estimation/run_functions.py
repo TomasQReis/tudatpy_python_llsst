@@ -44,6 +44,9 @@ from src.visualization.plotting import generalized_plot_2d
 # Constants
 MEMORYLOG = 'memory_log.txt'
 
+# File Prefixes
+ARCPREFIX = 'arc_'
+
 
 
 def match_name_body( names: list[ str ], bodies: list[ body ] ):
@@ -421,9 +424,9 @@ class runClass ( setClass ):# ==================================================
 
         # Make and run estimator.
         self.make_estimator()
-        self.save_run_info()
         log_memory( self.memoryLog, 'estimator created' )
         self.run_estimation()
+        self.save_run_info()
         log_memory( self.memoryLog, 'estimation done' )
 
         # Saving.
@@ -788,7 +791,7 @@ class runClass ( setClass ):# ==================================================
             environment= self.envReal
         )
 
-    def run_observations( self, save: bool= True ):
+    def run_observations( self ):
         print('Simulating observations...')
         # Merges observations into a single object. 
         self.obsMerged = merge_observations(
@@ -810,8 +813,6 @@ class runClass ( setClass ):# ==================================================
                         link_ends= observation.linkEndIds
                     )
                 )
-
-        if save: self.save_observations()
             
     def run_estimation( self, printOutput: bool= False, save: bool= False ): 
         
@@ -823,7 +824,7 @@ class runClass ( setClass ):# ==================================================
             observationCollection= self.obsCollection,
             printEstimationOutput= printOutput,
             aprioriCov= int( self.estimationProperties[ 'apriori_cov' ] ),
-            saveDesignMatrix= False,
+            saveDesignMatrix= True,
             kaulaParam= 10**-5
         )
         self.harmonicsEstimated = harmonicsClass.from_estimator(
@@ -989,35 +990,34 @@ class runClass ( setClass ):# ==================================================
         print('Saving run info...')
 
         # Save shape and size of design matrix. 
-        designMatxShape = [ self.designRows, self.designCols ]
+        designMatxShape = np.shape( self.estimator.estimationOutput.design_matrix )
+        designMatxSize = np.size( self.estimator.estimationOutput.design_matrix )
 
         with open( self.runPath + 'run_info.txt', "w" ) as file:
             file.write( '===== DESIGN MATRIX =====\n')
             file.write( f'Shape: {designMatxShape}\n' )
-            file.write( f'Size: {self.designRows * self.designCols}\n' )
+            file.write( f'Size: {designMatxSize}\n' )
     
     def save_reality( self ):
         print('Saving reality propagation...')
 
         # Checks if multiarc
         if self.envReal.arcNumber > 1:
-            for i in range( self.envReal.arcNumber ):
+            for arcNum in range( self.envReal.arcNumber ):
                 # Make arc directory if one does not exist. 
                 arcDir = self.make_folder( 
-                    path= self.runPath, prefix= 'arc_', number= i )
-
+                    path= self.runPath, prefix= ARCPREFIX, number= arcNum )
+                # Save arcwise propagation. 
                 self.envReal.save_single_arc_propagation(
                     fileDir= arcDir,
-                    arcNum= i 
+                    arcNum= arcNum
                 )
-        else:
-            # Saves reality propagation to overall run directory. 
-            self.envReal.save_global_propagation(
-                fileDir= self.runPath,
-                fileName= REALSTATESFILE
-            )
-    
-
+        
+        # Saves global propagation to overall run directory. 
+        self.envReal.save_global_propagation(
+            fileDir= self.runPath,
+            fileName= REALSTATESFILE
+        )
 
         # Convert to pysh harmonics and save.
         pyshReal = pyshtoolsClass.from_harmonicsClass( self.harmonicsReal )
@@ -1029,11 +1029,21 @@ class runClass ( setClass ):# ==================================================
     def save_observations( self ):
         print('Saving observations...')
 
-        # Save observation values. 
-        self.obsMerged.save_observations(
+        # Check if multi-arc. 
+        if self.envReal.arcNumber > 1:
+            for arcNum in range( self.envReal.arcNumber ):
+                # Save per-arc observations. 
+                self.obsMerged.save_single_arc_observations(
+                    arcDir= self.make_folder( 
+                        path= self.runPath, prefix= ARCPREFIX, number= arcNum )
+                )
+
+        # Save global observations.
+        self.obsMerged.save_global_observations(
             fileDir= self.runPath,
             fileName= OBSERVATIONSFILE
         )
 
-    def save_estimation_results( self ): pass 
+    def save_estimation_results( self ): pass
+
 
