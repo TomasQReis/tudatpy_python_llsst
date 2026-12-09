@@ -2,13 +2,13 @@
 # This file defines the parent class for observations. 
 
 ### Library imports. 
-from typing import Sequence, MutableSequence
+from typing import Sequence
 import numpy as np
-from numpy.typing import NDArray
+import yaml
 
 ### Local imports.
-from src.bodies.bodies import spacecraft, groundStation, body
-from src.environment.environment import environmentClass
+from src.bodies.bodies import groundStation, body
+from src.environment.environment import environmentClass, ARCBOUNDS
 
 ### Tudat imports. 
 from tudatpy import estimation
@@ -17,17 +17,17 @@ from tudatpy.estimation.observations_setup import \
 from tudatpy.estimation.observations_setup.observations_simulation_settings import \
     tabulated_simulation_settings, create_observation_simulators
 
-from tudatpy.estimation.observations import ObservationCollection
+from tudatpy.estimation.observations import \
+    ObservationCollection, create_filtered_observation_collection
 from tudatpy.estimation.observations.observations_processing import \
-    observation_parser
+    observation_parser, observation_filter, ObservationFilterType
 
 from tudatpy.estimation.observable_models_setup.model_settings import ObservableType, ObservationModelSettings
-from tudatpy.estimation.observable_models_setup.links import LinkEndType, LinkDefinition
-from tudatpy.estimation.observable_models_setup import links
+from tudatpy.estimation.observable_models_setup.links import LinkEndType
 
-from tudatpy.dynamics.environment import SystemOfBodies
-from tudatpy.estimation.observable_models_setup import light_time_corrections
 
+### FILENAMES
+ARCOBSERVATIONS = 'observations'
 
 
 # Merges a list of observation classes.  
@@ -314,7 +314,7 @@ class observationsClass ():
         self.make_simulator_settings_noise() 
 
     # Save observations. 
-    def save_observations( self, fileDir: str, fileName: str ):
+    def save_global_observations( self, fileDir: str, fileName: str ):
         ''' Saves the observation collection (self.obsCollection) to a binary
         file at fileDir + fileName.
 
@@ -327,6 +327,32 @@ class observationsClass ():
         self.obsCollection.save_to_binary( # type: ignore
             path= fileDir + fileName
         )
+
+    def save_single_arc_observations( self, arcDir: str ):
+
+        # Import arc time bounds. 
+        arcBounds = np.loadtxt(
+            fname= arcDir + ARCBOUNDS
+        )
+
+        filter = observation_filter( 
+            filter_type= ObservationFilterType.time_bounds_filtering,
+            first_filter_value= arcBounds[0],
+            second_filter_value= arcBounds[1],
+            use_opposite_condition= True
+        ) 
+
+        # Get observations for arc.
+        arcObservations = create_filtered_observation_collection(
+            original_observation_collection= self.obsCollection,
+            observation_filter= filter
+        )
+        
+        # Save to binary. 
+        arcObservations.save_to_binary(  # type: ignore
+            path= arcDir + ARCOBSERVATIONS 
+        )
+
 
     # Returns array of observation values and epochs. 
     def get_observations( 
@@ -361,6 +387,7 @@ class observationsClass ():
         )
 
         return listOfValues, listOfEpochs
+    
 
 
         
