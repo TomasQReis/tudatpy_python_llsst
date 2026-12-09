@@ -371,7 +371,7 @@ class runClass ( setClass ):# ==================================================
         self,
         inputPath: str,             # Input file. 
         runPath: str,               # Set path
-        parameter: list[ str ],     # Parameter
+        parameter: list[ str | dict ],     # Parameter
         runNum: int,
         value, 
     ) -> None:
@@ -411,19 +411,7 @@ class runClass ( setClass ):# ==================================================
 
     def run_single( self ): 
 
-        # Memory log for this run, with a header line.
-        self.memoryLog = self.runPath + MEMORYLOG
-        with open( self.memoryLog, 'w' ) as file:
-            file.write( f"{'time':<10}{'stage':<24}{'RSS GB':>8}{'peak GB':>8}\n" )
-        log_memory( self.memoryLog, 'start' )
-
-        # Make objects.
-        self.make_spacecraft()
-        self.make_ground_stations()
-        self.envReal = self.make_environment( envType= 'real_env' )
-        self.envRef = self.make_environment( envType= 'ref_env' )
-        self.make_observations()
-        log_memory( self.memoryLog, 'objects created' )
+        self.make_essentials()
 
         # Simulate reality and observations.
         self.run_reality()
@@ -439,15 +427,31 @@ class runClass ( setClass ):# ==================================================
         log_memory( self.memoryLog, 'estimation done' )
 
         # Saving.
-        self.save_propagation()
+        self.save_reality()
         self.save_observations()
 
         # Run analysis.
         self.run_analysis()
         log_memory( self.memoryLog, 'analysis done' )
 
-        
+    
     ### Makers of estimation objects. 
+    def make_essentials( self ):
+
+        # Memory log for this run, with a header line.
+        self.memoryLog = self.runPath + MEMORYLOG
+        with open( self.memoryLog, 'w' ) as file:
+            file.write( f"{'time':<10}{'stage':<24}{'RSS GB':>8}{'peak GB':>8}\n" )
+        log_memory( self.memoryLog, 'start' )
+
+        # Make objects.
+        self.make_spacecraft()
+        self.make_ground_stations()
+        self.envReal = self.make_environment( envType= 'real_env' )
+        self.envRef = self.make_environment( envType= 'ref_env' )
+        self.make_observations()
+        log_memory( self.memoryLog, 'objects created' )
+
     def make_spacecraft( self ) -> None:
         ''' Creates a list of spacecraftClass objects and assigns them to a 
         class attribute. If given True for the 'varying' input, it uses the 
@@ -974,7 +978,7 @@ class runClass ( setClass ):# ==================================================
             
             # TODO: Use standard plotting function from visualization. 
             generalized_plot_2d( xVariables= xDict, yVariables= yDict,
-                title= 'Rms Comparison Plot', xAxisLabel= 'Degree',
+                title= 'Harmonic Coefficient Rms Comparison Plot', xAxisLabel= 'Degree',
                 yAxisLabel= yLabel, yScale= 'log', save= savePlots, 
                 show= showPlots, filePath= self.runPath + 'rms_comparison.png' 
                 )
@@ -992,14 +996,29 @@ class runClass ( setClass ):# ==================================================
             file.write( f'Shape: {designMatxShape}\n' )
             file.write( f'Size: {self.designRows * self.designCols}\n' )
     
-    def save_propagation( self ):
+    def save_reality( self ):
         print('Saving reality propagation...')
 
-        # Saves reality propagation to overall run directory. 
-        self.envReal.save_propagation(
-            fileDir= self.runPath,
-            fileName= REALSTATESFILE
-        )
+        # Checks if multiarc
+        if self.envReal.arcNumber > 1:
+            for i in range( self.envReal.arcNumber ):
+                # Make arc directory if one does not exist. 
+                arcDir = self.make_folder( 
+                    path= self.runPath, prefix= 'arc_', number= i )
+
+                self.envReal.save_single_arc_propagation(
+                    fileDir= arcDir,
+                    arcNum= i 
+                )
+        else:
+            # Saves reality propagation to overall run directory. 
+            self.envReal.save_global_propagation(
+                fileDir= self.runPath,
+                fileName= REALSTATESFILE
+            )
+    
+
+
         # Convert to pysh harmonics and save.
         pyshReal = pyshtoolsClass.from_harmonicsClass( self.harmonicsReal )
         pyshReal.plot_gravity_anomaly( 

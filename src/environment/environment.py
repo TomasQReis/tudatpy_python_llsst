@@ -4,16 +4,19 @@
 from tudatpy.interface import spice
 from tudatpy.astro.time_representation import DateTime
 from tudatpy.dynamics import environment
+from tudatpy.dynamics.propagation import MultiArcSimulationResults
 from tudatpy.dynamics import environment_setup, propagation_setup, simulator
 from tudatpy.astro import time_representation, element_conversion
-from tudatpy.dynamics.environment import SystemOfBodies 
+from tudatpy.dynamics.environment import SystemOfBodies
 from tudatpy.util import result2array
+
 
 ### External imports.
 import numpy as np
 from numpy.typing import NDArray
+import yaml
 
-### Self-made imports.
+### Local imports.
 from src.bodies.bodies import spacecraft, groundStation
 
 ### Directories for models 
@@ -306,8 +309,8 @@ class environmentClass ():
             # Maximum index from a 1D custom cosine coefficients array. 
             cosineMaxIndex = np.size(self.get_harmonic_coefficients()[0])
             # Invert maximum cosine index equation to get max degree. 
-            roots = np.roots( [1, 3, -( 4+2*cosineMaxIndex )])
-            customHarmonicsDegree = roots[roots > 0][0]
+            cosMaxDeg = np.roots( [1, 3, -( 4+2*cosineMaxIndex )])
+            customHarmonicsDegree = cosMaxDeg[cosMaxDeg > 0][0]
             if customHarmonicsDegree < self.harmonicsMaxDegree:
                 self.harmonicsMaxDegree = int(customHarmonicsDegree)
 
@@ -633,10 +636,27 @@ class environmentClass ():
 
         return finalStates 
 
-    def save_propagation( self, fileDir: str, fileName: str ):
+    def save_global_propagation( self, fileDir: str, fileName: str ):
         """Saves the real states to a binary file using the tudat function."""
 
         self.propagationResults.save_to_binary(
             path= fileDir + fileName
         ) 
     
+    def save_single_arc_propagation( self, fileDir: str, arcNum: int ):
+
+        assert isinstance( self.propagationResults, MultiArcSimulationResults )
+
+        singleArcResults = self.propagationResults.single_arc_results[arcNum]
+
+        # Save binary file. 
+        singleArcResults.save_to_binary( # type: ignore
+            path= fileDir + 'arc_results'
+        )
+
+        # Save arc epochs. 
+        singleArcStates = result2array( singleArcResults.state_history )
+        arcLimits = [ singleArcStates[0:0], singleArcStates[-1,0] ]
+        with open( 'arc_limits.yaml', 'w' ) as file:
+            file.write( yaml.dump( arcLimits ) )
+
