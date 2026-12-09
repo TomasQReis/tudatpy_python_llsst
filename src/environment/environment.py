@@ -36,6 +36,9 @@ MAXSPAN             = 5*365*24*60**2
 # 1 day.
 MINSPAN             = 24*60**2      
 
+### Filenames
+ARCBOUNDS = 'arc_limits.csv'
+
 def convert_to_j2000(date: list):
     """
     Converts given date to seconds since J2000. 
@@ -644,6 +647,20 @@ class environmentClass ():
         ) 
     
     def save_single_arc_propagation( self, fileDir: str, arcNum: int ):
+        """Saves the propagation results of a single arc from a multi-arc propagation.
+
+        Writes two files to fileDir:
+            - 'arc_results': tudat binary file with the arc's simulation results.
+            - 'arc_limits.yaml': list with the arc's [start epoch, end epoch] in seconds.
+
+        Args:
+            fileDir: Directory to save the files in. Must end with a path separator,
+                e.g. 'outputs/arc_0/'.
+            arcNum: Index of the arc to save in the multi-arc results.
+
+        Raises:
+            AssertionError: If the propagation results are not multi-arc.
+        """
 
         assert isinstance( self.propagationResults, MultiArcSimulationResults )
 
@@ -654,11 +671,15 @@ class environmentClass ():
             path= fileDir + 'arc_results'
         )
 
-        # Save arc epochs. 
+        # Save arc limit epochs as list. 
         singleArcStates = result2array( singleArcResults.state_history )
 
-        arcLimits = [ float( singleArcStates[0,0] ), 
-                      float( singleArcStates[-1,0])]
-        with open( fileDir + 'arc_limits.yaml', 'w' ) as file:
-            file.write( yaml.dump( arcLimits ) )
+        arcLimits = np.array( 
+            [ singleArcStates[0,0], singleArcStates[-1,0] ] )
+
+        np.savetxt(
+            X= arcLimits,
+            fname= fileDir + ARCBOUNDS,
+            fmt= "%.2f"
+        )
 
