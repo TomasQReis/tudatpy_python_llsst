@@ -1,4 +1,5 @@
 ### Local imports. 
+from src.auxiliary.file_structure import *
 from src.environment.environment import *
 from src.environment.moon_environment import moonEnvironment
 
@@ -25,6 +26,9 @@ from src.observations.validation_models import \
 import numpy as np
 
 ### Tudat imports
+from tudatpy.estimation.observations import \
+    ObservationCollection
+from tudatpy.dynamics.propagation import SingleArcSimulationResults
 
 #
 ### Directories 
@@ -34,41 +38,41 @@ inputsDir   = 'inputs/'
 
 if __name__ == "__main__":
 
-    currentSet = setClass(
+    """ currentSet = setClass(
         resultsPath= resultsDir,
-        inputPath= inputsDir + 'ref_sweep_input.yaml'
+        inputPath= inputsDir + 'example_input.yaml'
     )        
 
-    currentSet.run_set()
+    currentSet.run_set() """
+
+
 
     # TESTING
 
-    """ from src.estimation.multiarc import multiArcEstimator
+    from src.estimation.multiarc import *
 
-    # Create test environments. 
-    testRun = runClass(
-        inputPath= 'src/tests/files/multiarc_tests/test_input.yaml',
-        runPath= 'src/tests/files/multiarc_tests/',
-        parameter= ['env_properties','ref_env','step'],
-        value= 20.0,
-        runNum= 1
-    )        
-
-    testRun.make_essentials()
-    testRun.run_reality()
-    testRun.run_observations()
-    testRun.make_estimator()
-
+    inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
+    runPath = make_folder( path= 'results/20261210/', prefix= 'multiarcTest_', number= 1 )
     estimator = multiArcEstimator(
-        envRef= testRun.envRef,
-        envReal= testRun.envReal,
-
-        observationModelSettings= testRun.obsMerged.observationModelSettings,
-        observationCollection= testRun.obsCollection
+        inputData= inputData,
+        runDir= runPath,
     )
 
-    oldStates = estimator.envRef.spacecraftInitialStates.flatten()
-    print( oldStates )
-    estimator.initial_states( perArcIterations= 5 )
-    print( estimator.arcEstOutput.final_parameters - oldStates ) """
+    estimator.parse_input()
+    estimator.simulate_reality()
     
+    estimator.simulate_observations()
+
+
+    obsColl1 = ObservationCollection.load_from_binary('results/20261210/multiarcTest_001/arc_000/arc_obs')
+    obsColl2 = ObservationCollection.load_from_binary('results/20261210/multiarcTest_001/arc_001/arc_obs')
+
+    obsVals1, obsTimes1 = obsColl1.get_observations_and_times()
+    obsVals2, obsTimes2 = obsColl2.get_observations_and_times()
+
+
+    plt.plot( obsTimes1[0], obsVals1[0], label='arc1' )
+    plt.plot( obsTimes2[0], obsVals2[0], label='arc2', linestyle= '-.')
+    plt.legend()
+
+    plt.show()

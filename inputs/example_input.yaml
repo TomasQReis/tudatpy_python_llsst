@@ -7,7 +7,6 @@ set_properties:
     - arc_len
   param_values:             # :list[ float ]
     - 7200.0
-    - 0.0
 
 
 # ===== ESTIMATION PROPERTIES =====
@@ -35,7 +34,7 @@ est_properties:
     start_second: 0         # Second
   total_len: 
     total_days: 0           # Days
-    total_hours: 6          # Hours
+    total_hours: 2          # Hours
     total_minutes: 0        # Minutes
 
 # ===== ENVIRONMENT PROPERTIES =====
@@ -45,7 +44,7 @@ env_properties:
   # == REALITY ==
   real_env:
     step: 10.0              # :float
-    arc_len: 0.0            # :float
+    arc_len: 3600.0            # :float
 
     level: 3                # :int
     degree: 5               # :int
@@ -57,7 +56,7 @@ env_properties:
   # == REFERENCE ==
   ref_env:
     step: 10.0              # :float
-    arc_len: 0.0            # :float
+    arc_len: 7200.0            # :float
 
     level: 3                # :int
     degree: 5               # :int
@@ -126,7 +125,7 @@ gs_properties:
 
 # ===== OBSERVATIONS PROPERTIES =====
 obs_properties:
-  obs_num: 4
+  obs_num: 2
 
   obs_margin: 600.0            
 
