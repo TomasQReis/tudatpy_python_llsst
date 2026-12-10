@@ -34,6 +34,7 @@ OBSERVATIONSFILE ="observations"
 REALSTATESFILE  = "reality_states"
 REALMAPFILE     = "real_map.png"
 INTEGRATIONFILE = "integration_parameters"
+REALHARMONICS   = 'real_harmonics.csv'
 
 # Estimation analysis paths 
 ANALYSISFILE    = "estimate_analysis.csv"
