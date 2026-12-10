@@ -9,7 +9,7 @@ from tudatpy.dynamics import environment_setup, propagation_setup, simulator
 from tudatpy.astro import time_representation, element_conversion
 from tudatpy.dynamics.environment import SystemOfBodies
 from tudatpy.util import result2array
-
+from tudatpy.dynamics.propagation_setup import dependent_variable
 
 ### External imports.
 import numpy as np
@@ -17,7 +17,8 @@ from numpy.typing import NDArray
 import yaml
 
 ### Local imports.
-from src.bodies.bodies import spacecraft, groundStation
+from src.bodies.bodies import spacecraft, groundStation, body
+from src.auxiliary.file_structure import *
 
 ### Directories for models 
 gravityModelsDir    = "models/gravity/"
@@ -36,8 +37,7 @@ MAXSPAN             = 5*365*24*60**2
 # 1 day.
 MINSPAN             = 24*60**2      
 
-### Filenames
-ARCBOUNDS = 'arc_limits.csv'
+
 
 def convert_to_j2000(date: list):
     """
@@ -114,6 +114,44 @@ def check_arc_timespan_limit( arcLength: float, timeSpan: float ):
         )
     else:
         return True
+
+def match_name_body( names: list[ str ], bodies: list[ body ] ):
+    ''' Returns the bodies whose name is in 'names', in the order of 'names'.
+
+    Args:
+        names (list[str]): Names of the bodies to find.
+        bodies (list[body]): Bodies to search through.
+
+    Returns:
+        list[body]: Matching bodies. Names with no match are skipped.
+
+    Raises:
+        Warning: If a specific name is not found within bodies list. 
+        ValueError: If no body matches any of the names.
+    '''
+
+    # Empty list. 
+    matchingBodies = []
+
+    # Iterates through both lists. 
+    for name in names:
+        for body in bodies: 
+            if name == body.name: 
+                matchingBodies.append( body )
+                break
+        # Warning if given name is not found in bodies. 
+        else: print(
+            f'WARNING: Name {name} not found in bodies.'
+        )
+
+    # Exception for empty list. 
+    if not matchingBodies: raise ValueError(
+        f'No bodies with matching names found.\n'
+        f'Names: {names}'
+    )
+
+
+    return matchingBodies 
 
 # Load spice kernels and convert time epochs to seconds since J2000. 
 def load_spice(simStartDate: list, 
@@ -192,6 +230,37 @@ def return_sh_coefficients(
     referenceRadius = gravityFieldModel.reference_radius
     
     return cosineCoefficients, sineCoefficients, referenceRadius, gravitationalParameter
+
+def make_dependent_variables( 
+    mainSpacecraftName: str,
+    centralBodyName: str,
+    extraVariables: list[ 
+        dependent_variable.SingleDependentVariableSaveSettings ] | None= None 
+    ):
+    '''Creates list of dependent variables. By default only adds latitude
+    and longitude on the central body of the run. Additional variables must
+    be fully defined according to tudatpy.dynamics.propagation_setup.dependent_variables.
+    
+    Args:
+        mainSpacecraftName (str): Name of spacecraft to measure lat/lon of.
+        centralBodyName (str): Name of central body.
+        extraVariables (list[SingleDependentVariableSaveSettings]): List of additional dependent variable settings. 
+    '''
+    # Dependent variables list.
+    dependentVariables = [
+        dependent_variable.latitude(
+            body= mainSpacecraftName,
+            central_body= centralBodyName
+        ),
+        dependent_variable.longitude(
+            body= mainSpacecraftName,
+            central_body= centralBodyName
+        )
+    ]
+    if extraVariables: dependentVariables += extraVariables
+
+    return dependentVariables
+
 
 class environmentClass ():
     frameOriginBody = ""
@@ -403,7 +472,7 @@ class environmentClass ():
         )
 
         # Empty list for individual arc settings. 
-        self.propagatorSettings = [] 
+        propagatorSettings = [] 
         
         # Initial states. 
         if not importInitialStates:
@@ -477,21 +546,17 @@ class environmentClass ():
                         output_variables= dependentVariables,
                     ) 
 
-                    self.propagatorSettings.append( singleArcPropagatorSetting )
+                    propagatorSettings.append( singleArcPropagatorSetting )
+
+                self.perArcPropSettings = propagatorSettings
 
                 self.arcPropagationSettings = propagation_setup.propagator.multi_arc(
-                    single_arc_settings= self.propagatorSettings,
+                    single_arc_settings= propagatorSettings,
                     transfer_state_to_next_arc= False
                 )
             else:
                 # Settings per arc. Now transfer state to next arc during propagation. 
                 for arc in range(self.arcNumber):
-                    # Arc termination time. 
-                    if arc < self.arcNumber-1: 
-                        arcFinalTime = self.simStartEpoch + self.arcLength * (arc+1) 
-                    else: 
-                        # Avoids propagating beyond final epoch. 
-                        arcFinalTime = self.simEndEpoch
 
                     # Create termination settings.
                     terminationSettings = propagation_setup.propagator.time_termination(
@@ -513,10 +578,12 @@ class environmentClass ():
                         output_variables= dependentVariables,
                     ) 
 
-                    self.propagatorSettings.append( singleArcPropagatorSetting )
+                    propagatorSettings.append( singleArcPropagatorSetting )
+
+                self.perArcPropSettings = propagatorSettings
 
                 self.arcPropagationSettings = propagation_setup.propagator.multi_arc(
-                    single_arc_settings= self.propagatorSettings,
+                    single_arc_settings= propagatorSettings,
                     transfer_state_to_next_arc= True
                 )
  
@@ -524,7 +591,7 @@ class environmentClass ():
                 self.arcPropagationSettings.processing_settings.set_integrated_result = True
 
     # Dynamics propagator. 
-    def propagate( self ):
+    def propagate_global( self ):
     
         # Create dynamics simulator.
         dynamicsSimulator = simulator.create_dynamics_simulator(
@@ -639,14 +706,31 @@ class environmentClass ():
 
         return finalStates 
 
-    def save_global_propagation( self, fileDir: str, fileName: str ):
+    # Getter for specific arc propagation settings. 
+    def single_arc_propagation_settings( self, arcNum:int ):
+        print( len( self.perArcPropSettings ) )
+        return self.perArcPropSettings[ arcNum ]
+
+    def save_global_propagation( self, fileDir: str ):
         """Saves the real states to a binary file using the tudat function."""
 
         self.propagationResults.save_to_binary(
-            path= fileDir + fileName
+            path= fileDir + REALGLOBAL
         ) 
-    
-    def save_single_arc_propagation( self, fileDir: str, arcNum: int ):
+
+    def save_per_arc_propagation( self, runDir: str ):
+
+        if self.arcNumber == 1: 
+            print('Warning: Single-arc propagation, skipping per arc saving.')
+            self.save_global_propagation( runDir )
+        else: 
+            for arcNum in range( self.arcNumber ):
+            
+                arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arcNum )
+
+                self.save_single_arc_propagation( arcDir= arcDir, arcNum= arcNum )
+        
+    def save_single_arc_propagation( self, arcDir: str, arcNum: int ):
         """Saves the propagation results of a single arc from a multi-arc propagation.
 
         Writes two files to fileDir:
@@ -668,7 +752,7 @@ class environmentClass ():
 
         # Save binary file. 
         singleArcResults.save_to_binary( # type: ignore
-            path= fileDir + 'arc_results'
+            path= arcDir + REALARC
         )
 
         # Save arc limit epochs as list. 
@@ -679,7 +763,7 @@ class environmentClass ():
 
         np.savetxt(
             X= arcLimits,
-            fname= fileDir + ARCBOUNDS,
+            fname= arcDir + ARCBOUNDS,
             fmt= "%.2f"
         )
 

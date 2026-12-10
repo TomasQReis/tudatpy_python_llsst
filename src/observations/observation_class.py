@@ -9,6 +9,7 @@ import yaml
 ### Local imports.
 from src.bodies.bodies import groundStation, body
 from src.environment.environment import environmentClass, ARCBOUNDS
+from src.auxiliary.file_structure import *
 
 ### Tudat imports. 
 from tudatpy import estimation
@@ -26,8 +27,7 @@ from tudatpy.estimation.observable_models_setup.model_settings import Observable
 from tudatpy.estimation.observable_models_setup.links import LinkEndType
 
 
-### FILENAMES
-ARCOBSERVATIONS = 'observations'
+
 
 
 # Merges a list of observation classes.  
@@ -171,8 +171,7 @@ class observationsClass ():
         self.make_model_settings()
         self.make_simulation_settings()
         self.make_simulator_settings_noise()
-       
-        
+         
     def make_link_definitions( self ) -> None:
 
         # Emtpy link end IDs dictionary. 
@@ -314,7 +313,7 @@ class observationsClass ():
         self.make_simulator_settings_noise() 
 
     # Save observations. 
-    def save_global_observations( self, fileDir: str, fileName: str ):
+    def save_global_observations( self, fileDir: str ):
         ''' Saves the observation collection (self.obsCollection) to a binary
         file at fileDir + fileName.
 
@@ -323,14 +322,25 @@ class observationsClass ():
             fileName (str): Name of the output file.
         '''
 
-        # Saves to file. 
+        # Save global collection to file. 
         self.obsCollection.save_to_binary( # type: ignore
-            path= fileDir + fileName
+            path= fileDir + OBSGLOBAL
         )
 
     def save_single_arc_observations( self, arcDir: str ):
+        """Saves the observations that fall within a single arc to a binary file.
 
-        # Import arc time bounds. 
+        Reads the arc's [start epoch, end epoch] from the ARCBOUNDS file in arcDir
+        (written by save_single_arc_propagation), keeps only the observations
+        inside those time bounds, and saves them to arcDir + ARCOBSERVATIONS
+        using the tudat binary format.
+
+        Args:
+            arcDir: Directory of the arc, containing the ARCBOUNDS file. Must end
+                with a path separator, e.g. 'outputs/arc_0/'.
+        """
+
+        # Import arc time bounds.
         arcBounds = np.loadtxt(
             fname= arcDir + ARCBOUNDS
         )
@@ -342,7 +352,7 @@ class observationsClass ():
             use_opposite_condition= True
         ) 
 
-        # Get observations for arc.
+        # Get observation collection for arc.
         arcObservations = create_filtered_observation_collection(
             original_observation_collection= self.obsCollection,
             observation_filter= filter
@@ -350,8 +360,20 @@ class observationsClass ():
         
         # Save to binary. 
         arcObservations.save_to_binary(  # type: ignore
-            path= arcDir + ARCOBSERVATIONS 
+            path= arcDir + OBSARC 
         )
+
+
+    def save_per_arc_observations( self, runDir: str ):
+        if self.environmentReal.arcNumber == 1: 
+            print('Warning: Single-arc propagation, skipping per arc saving.')
+            self.save_global_observations( fileDir= runDir )
+        else: 
+            for arcNum in range( self.environmentReal.arcNumber ):
+            
+                arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arcNum )
+
+                self.save_single_arc_observations( arcDir= arcDir )
 
 
     # Returns array of observation values and epochs. 
