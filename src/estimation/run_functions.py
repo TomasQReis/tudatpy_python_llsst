@@ -22,6 +22,8 @@ from tudatpy.estimation.observations.observations_processing import \
     observation_parser
 
 ### Local imports
+from src.auxiliary.file_structure import *
+
 from src.bodies.bodies import spacecraft, groundStation, body
 
 from src.estimation.estimator_class import estimatorClass
@@ -31,7 +33,7 @@ from src.observations.n_way_doppler import oneWayDopplerObservationsClass
 
 from src.environment.harmonics_class import \
     harmonicsClass, pyshtoolsClass, format_rms
-from src.environment.environment import environmentClass
+from src.environment.environment import environmentClass, ARCPREFIX
 from src.environment.moon_environment import moonEnvironment
 
 from src.estimation.analysis import *
@@ -44,50 +46,10 @@ from src.visualization.plotting import generalized_plot_2d
 # Constants
 MEMORYLOG = 'memory_log.txt'
 
-# File Prefixes
-ARCPREFIX = 'arc_'
 
 
 
-def match_name_body( names: list[ str ], bodies: list[ body ] ):
-    ''' Returns the bodies whose name is in 'names', in the order of 'names'.
-
-    Args:
-        names (list[str]): Names of the bodies to find.
-        bodies (list[body]): Bodies to search through.
-
-    Returns:
-        list[body]: Matching bodies. Names with no match are skipped.
-
-    Raises:
-        Warning: If a specific name is not found within bodies list. 
-        ValueError: If no body matches any of the names.
-    '''
-
-    # Empty list. 
-    matchingBodies = []
-
-    # Iterates through both lists. 
-    for name in names:
-        for body in bodies: 
-            if name == body.name: 
-                matchingBodies.append( body )
-                break
-        # Warning if given name is not found in bodies. 
-        else: print(
-            f'WARNING: Name {name} not found in bodies.'
-        )
-
-    # Exception for empty list. 
-    if not matchingBodies: raise ValueError(
-        f'No bodies with matching names found.\n'
-        f'Names: {names}'
-    )
-
-
-    return matchingBodies 
-
-def execute_run( runPath: str, inputPath: str, parameter: list[ str ],
+def execute_run( runPath: str, inputPath: str, parameter: list[ str | dict ],
                  runNum: int, value ):
 
     # Create runClass. 
@@ -144,6 +106,7 @@ def log_memory( logPath: str, stage: str ) -> None:
         file.write( f'{datetime.now():%H:%M:%S}  {stage:<24}{current:8.2f}{peak:8.2f}\n' )
 
 
+
 class setClass ():
 
     def __init__(    
@@ -181,7 +144,7 @@ class setClass ():
             path= self.dayDir, prefix= SETPREFIX )
 
         # Make set folder.
-        self.setPath = self.make_folder( path= self.dayDir, prefix= SETPREFIX, 
+        self.setPath = make_folder( path= self.dayDir, prefix= SETPREFIX, 
                                         number= self.setNum + 1  )
 
         # Extract input data. 
@@ -194,25 +157,6 @@ class setClass ():
         # Creates directory for current day if not existing.
         self.dayDir = self.resultsPath + date.today().strftime( "%Y%m%d" ) + "/"
         Path( self.dayDir ).mkdir( parents= True, exist_ok= True ) 
-
-    def make_folder( self, path:str, prefix: str, number: int ):
-        '''Makes folder with input prefix and number in indicated path. 
-        Outputs path to folder.
-        
-        Args:
-            path (str): String. Path to create folder in. 
-            prefix (str): String. Prefix of folder. Should be 'set_' or 'run_.
-            number (int): Integer. Number of folder.
-        
-        Returns
-            String with directory of folder, including / at the end. 
-        '''
-        # Folder path. 
-        outPath = path + prefix + f'{number:03d}/'
-        # Create folder.
-        Path( outPath ).mkdir( parents= True, exist_ok= True )
-
-        return outPath
 
     def get_highest_folder( 
         self,
@@ -284,7 +228,7 @@ class setClass ():
             # Progress
             print( f'\n===== Run {i} out of {len( self.paramVals )}. ===== ' )
 
-            runPath = self.make_folder( path= self.setPath, prefix= RUNPREFIX,
+            runPath = make_folder( path= self.setPath, prefix= RUNPREFIX,
                                         number= i )
             try:
                 with futures.ProcessPoolExecutor( 
@@ -364,6 +308,8 @@ class setClass ():
                 assert misc is list[ str ]
                 for line in misc.splitlines():
                     file.write(f'# {line}\n')
+
+
 
 
 
@@ -784,7 +730,7 @@ class runClass ( setClass ):# ==================================================
         )
 
         # Propagates reality. 
-        self.envReal.propagate()
+        self.envReal.propagate_global()
         
         # Creates harmonicsClass from reference harmonics.
         self.harmonicsReal = harmonicsClass.from_environment(
@@ -1005,11 +951,11 @@ class runClass ( setClass ):# ==================================================
         if self.envReal.arcNumber > 1:
             for arcNum in range( self.envReal.arcNumber ):
                 # Make arc directory if one does not exist. 
-                arcDir = self.make_folder( 
+                arcDir = make_folder( 
                     path= self.runPath, prefix= ARCPREFIX, number= arcNum )
                 # Save arcwise propagation. 
                 self.envReal.save_single_arc_propagation(
-                    fileDir= arcDir,
+                    arcDir= arcDir,
                     arcNum= arcNum
                 )
         
@@ -1024,7 +970,7 @@ class runClass ( setClass ):# ==================================================
         pyshReal.plot_gravity_anomaly( 
             title= "Real Gravity Anomaly", show= False, save= True, 
             fileDir= self.runPath, fileName= REALMAPFILE 
-        )
+        )   
 
     def save_observations( self ):
         print('Saving observations...')
@@ -1034,7 +980,7 @@ class runClass ( setClass ):# ==================================================
             for arcNum in range( self.envReal.arcNumber ):
                 # Save per-arc observations. 
                 self.obsMerged.save_single_arc_observations(
-                    arcDir= self.make_folder( 
+                    arcDir= make_folder( 
                         path= self.runPath, prefix= ARCPREFIX, number= arcNum )
                 )
 
