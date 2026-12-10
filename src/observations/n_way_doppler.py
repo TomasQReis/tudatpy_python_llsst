@@ -20,7 +20,7 @@ class oneWayDopplerObservationsClass ( observationsClass ):
 
     def __init__(
         self, 
-        environmentReal: environmentClass,
+        environment: environmentClass,
         linkGroups: Sequence[Sequence[body]],
         intervals: Sequence[ float ] | float,
 
@@ -36,7 +36,7 @@ class oneWayDopplerObservationsClass ( observationsClass ):
         frequencyBand: FrequencyBands= FrequencyBands.s_band,
         ) -> None:
         
-        super().__init__(environmentReal, linkGroups, intervals, epochMargin,
+        super().__init__(environment, linkGroups, intervals, epochMargin,
                          noiseSigma, weightSigma, uniqueObservationType,
                          name= name)
 
@@ -102,7 +102,7 @@ class twoWayDopplerObservationsClass ( oneWayDopplerObservationsClass ):
 
     def __init__(
         self, 
-        environmentReal: environmentClass,
+        environment: environmentClass,
         linkGroups: Sequence[Sequence[body]],
         intervals: Sequence[ float ] | float,
 
@@ -118,7 +118,7 @@ class twoWayDopplerObservationsClass ( oneWayDopplerObservationsClass ):
         frequencyBand: FrequencyBands= FrequencyBands.s_band
         ) -> None:
         
-        super().__init__(environmentReal, linkGroups, intervals, epochMargin,
+        super().__init__(environment, linkGroups, intervals, epochMargin,
                          noiseSigma, weightSigma, uniqueObservationType,
                          name= name)
 

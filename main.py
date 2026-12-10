@@ -53,7 +53,7 @@ if __name__ == "__main__":
 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
     runPath = make_folder( path= 'results/20261210/', prefix= 'multiarcTest_', number= 1 )
-    estimator = multiArcEstimator(
+    """ estimator = multiArcEstimator(
         inputData= inputData,
         runDir= runPath,
     )
@@ -61,10 +61,27 @@ if __name__ == "__main__":
     estimator.parse_input()
     estimator.simulate_reality()
     
-    estimator.simulate_observations()
+    estimator.simulate_observations() """
 
 
-    obsColl1 = ObservationCollection.load_from_binary('results/20261210/multiarcTest_001/arc_000/arc_obs')
+
+    arcEstimator = perArcEstimator( inputData, 'results/20261210/multiarcTest_001/arc_001/' )
+    arcEstimator.make_arc_environment( np.zeros(6) )
+    arcEstimator.make_arc_estimator()
+
+    
+    
+    #print( arcEstimator.get_arc_real_inital_state( ) )
+
+
+    """ arc0 = SingleArcSimulationResults.load_from_binary( 'results/20261210/multiarcTest_001/arc_002/arc_prop_results')
+    print( arcEstimator.get_arc_real_inital_state( ) - 
+           result2array( arc0.state_history )[0,1:] ) 
+    print( arcEstimator.get_arc_offset_initial_state( np.ones(6)*100 ) -
+           result2array( arc0.state_history )[0,1:] ) """
+    
+
+    """ obsColl1 = ObservationCollection.load_from_binary('results/20261210/multiarcTest_001/arc_000/arc_obs')
     obsColl2 = ObservationCollection.load_from_binary('results/20261210/multiarcTest_001/arc_001/arc_obs')
 
     obsVals1, obsTimes1 = obsColl1.get_observations_and_times()
@@ -75,4 +92,4 @@ if __name__ == "__main__":
     plt.plot( obsTimes2[0], obsVals2[0], label='arc2', linestyle= '-.')
     plt.legend()
 
-    plt.show()
+    plt.show() """

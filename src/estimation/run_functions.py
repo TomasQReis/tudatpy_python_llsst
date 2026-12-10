@@ -33,7 +33,8 @@ from src.observations.n_way_doppler import oneWayDopplerObservationsClass
 
 from src.environment.harmonics_class import \
     harmonicsClass, pyshtoolsClass, format_rms
-from src.environment.environment import environmentClass, ARCPREFIX
+from src.environment.environment import \
+    environmentClass, ARCPREFIX, match_name_body
 from src.environment.moon_environment import moonEnvironment
 
 from src.estimation.analysis import *
@@ -543,7 +544,7 @@ class runClass ( setClass ):# ==================================================
             match obs[ 'type' ]:
                 case 'one_way_dopp':
                     obsObject = oneWayDopplerObservationsClass(
-                            environmentReal= self.envReal,
+                            environment= self.envReal,
                             linkGroups= [linkGroup],
                             intervals= obs[ 'interval' ],
                             noiseSigma= obs[ 'noise_s' ],
@@ -961,8 +962,7 @@ class runClass ( setClass ):# ==================================================
         
         # Saves global propagation to overall run directory. 
         self.envReal.save_global_propagation(
-            fileDir= self.runPath,
-            fileName= REALSTATESFILE
+            fileDir= self.runPath
         )
 
         # Convert to pysh harmonics and save.
@@ -986,8 +986,7 @@ class runClass ( setClass ):# ==================================================
 
         # Save global observations.
         self.obsMerged.save_global_observations(
-            fileDir= self.runPath,
-            fileName= OBSERVATIONSFILE
+            fileDir= self.runPath
         )
 
     def save_estimation_results( self ): pass

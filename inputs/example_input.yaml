@@ -12,15 +12,15 @@ set_properties:
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
   est_degree: 5             # :int 
-  max_iters: 5              # :int
+  max_iters: 10              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
-  - 10.0    
-  - 10.0 
-  - 10.0 
-  - 0.1 
-  - 0.1 
-  - 0.1 
+  - 0.0    
+  - 0.0 
+  - 0.0 
+  - 0.0 
+  - 0.0 
+  - 0.0
   apriori_cov: 1
 
 
@@ -34,7 +34,7 @@ est_properties:
     start_second: 0         # Second
   total_len: 
     total_days: 0           # Days
-    total_hours: 2          # Hours
+    total_hours: 12          # Hours
     total_minutes: 0        # Minutes
 
 # ===== ENVIRONMENT PROPERTIES =====
@@ -43,8 +43,8 @@ env_properties:
 
   # == REALITY ==
   real_env:
-    step: 10.0              # :float
-    arc_len: 3600.0            # :float
+    step: 1.0              # :float
+    arc_len: 7200.0            # :float
 
     level: 3                # :int
     degree: 5               # :int
@@ -55,13 +55,13 @@ env_properties:
 
   # == REFERENCE ==
   ref_env:
-    step: 10.0              # :float
-    arc_len: 7200.0            # :float
+    step: 5.0              # :float
+    arc_len: 0.0            # :float
 
     level: 3                # :int
     degree: 5               # :int
     custom_flag: 1          # :int (0,1)
-    custom_file: models/gravity/lp150q_formatted.csv         # :str (local path)
+    custom_file: models/gravity/gggrx_420l_formatted.csv         # :str (local path)
 
     orientation: J2000      # :str
 
@@ -99,7 +99,7 @@ sc_properties:
 
 # == GROUND STATIONS ==
 gs_properties:
-  gs_num: 3
+  gs_num: 2
 
   gs_1:
     name: DSS-14             # :str
@@ -125,9 +125,9 @@ gs_properties:
 
 # ===== OBSERVATIONS PROPERTIES =====
 obs_properties:
-  obs_num: 2
+  obs_num: 4
 
-  obs_margin: 600.0            
+  obs_margin: 120.0            
 
   obs_1:
     name: sst_1             # :str

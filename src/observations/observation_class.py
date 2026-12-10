@@ -69,7 +69,7 @@ def merge_observations(
         linkGroups= mergedLinkGroups,
         intervals= mergedIntervals,
 
-        environmentReal= observationList[0].environmentReal,
+        environment= observationList[0].environment,
         uniqueObservationType= False
     )
 
@@ -113,7 +113,7 @@ class observationsClass ():
         # Takes only real environment, links and sigma (as a default).
         # Offspring classes have their own unique attributes initialized 
         # like connection bands for doppler. 
-        environmentReal: environmentClass,
+        environment: environmentClass,
         linkGroups: Sequence[Sequence[body]],
         intervals: Sequence[ float ] | float,
 
@@ -127,7 +127,7 @@ class observationsClass ():
         ) -> None:
         
         # Real environment attribute. 
-        self.environmentReal = environmentReal
+        self.environment = environment
         # Sets interval between observations. 
         # TODO: This is a bad way to do this. Should have the possibility to 
         # choose an observation interval that differs from propagation. 
@@ -138,9 +138,9 @@ class observationsClass ():
         if uniqueObservationType:
             assert isinstance( intervals, float )
             self.times = np.arange(
-                float( self.environmentReal.simStartEpoch ) + epochMargin,
+                float( self.environment.simStartEpoch ) + epochMargin,
                 step= intervals,
-                stop= float( self.environmentReal.simEndEpoch ) - epochMargin
+                stop= float( self.environment.simEndEpoch ) - epochMargin
             )
         else: 
             assert isinstance( intervals, Sequence )
@@ -149,9 +149,9 @@ class observationsClass ():
             # Array of times for each observable. 
             for interval in intervals:
                 self.times.append( np.arange(
-                float( self.environmentReal.simStartEpoch ) + epochMargin,
+                float( self.environment.simStartEpoch ) + epochMargin,
                 step= interval,
-                stop= float( self.environmentReal.simEndEpoch ) - epochMargin
+                stop= float( self.environment.simEndEpoch ) - epochMargin
             ) )
         
         self.linkGroups = linkGroups
@@ -236,7 +236,7 @@ class observationsClass ():
         # Create observational simulator. 
         self.observationSimulator = create_observation_simulators(
             observation_settings= self.observationModelSettings,
-            bodies= self.environmentReal.systemOfBodies
+            bodies= self.environment.systemOfBodies
         )
 
     # Makes observation simulation settings. Needs observation model settings. 
@@ -299,7 +299,7 @@ class observationsClass ():
         self.obsCollection = observations_wrapper.simulate_observations(
             simulation_settings= self.observationSimulatorSettings,
             observation_simulators= self.observationSimulator,
-            bodies= self.environmentReal.systemOfBodies
+            bodies= self.environment.systemOfBodies
         )
 
         return self.obsCollection
@@ -327,7 +327,11 @@ class observationsClass ():
             path= fileDir + OBSGLOBAL
         )
 
-    def save_single_arc_observations( self, arcDir: str ):
+    def save_single_arc_observations( 
+        self, 
+        arcDir: str, 
+        lightTimeMargin: float= 0.0 
+        ):
         """Saves the observations that fall within a single arc to a binary file.
 
         Reads the arc's [start epoch, end epoch] from the ARCBOUNDS file in arcDir
@@ -347,8 +351,8 @@ class observationsClass ():
 
         filter = observation_filter( 
             filter_type= ObservationFilterType.time_bounds_filtering,
-            first_filter_value= arcBounds[0],
-            second_filter_value= arcBounds[1],
+            first_filter_value= arcBounds[0] + lightTimeMargin,
+            second_filter_value= arcBounds[1] - lightTimeMargin,
             use_opposite_condition= True
         ) 
 
@@ -364,16 +368,23 @@ class observationsClass ():
         )
 
 
-    def save_per_arc_observations( self, runDir: str ):
-        if self.environmentReal.arcNumber == 1: 
+    def save_per_arc_observations( 
+            self, 
+            runDir: str, 
+            lightTimeMargin: float= 0.0 
+        ):
+        if self.environment.arcNumber == 1: 
             print('Warning: Single-arc propagation, skipping per arc saving.')
             self.save_global_observations( fileDir= runDir )
         else: 
-            for arcNum in range( self.environmentReal.arcNumber ):
+            for arcNum in range( self.environment.arcNumber ):
             
                 arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arcNum )
 
-                self.save_single_arc_observations( arcDir= arcDir )
+                self.save_single_arc_observations( 
+                    arcDir= arcDir, 
+                    lightTimeMargin= lightTimeMargin 
+                    )
 
 
     # Returns array of observation values and epochs. 
