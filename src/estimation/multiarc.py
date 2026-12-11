@@ -37,24 +37,36 @@ from tudatpy.util import result2array
 
 
 ### Library imports. 
-
+import os
+import multiprocessing as mp
+import concurrent.futures as futures
 import numpy as np
 from numpy.typing import NDArray
 from scipy.linalg import cho_factor, cho_solve
 
 
 ### Multiprocessing functions. 
-def exe_arcwise_estimate(): pass
+def exe_arcwise_estimate(
+    inputData: yamlInput,
+    runDir: str,
+    arc: int,
+    iteration: int
+    ) -> int: 
 
+    arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arc )
 
+    arcEstimator = singleArcEstimator( inputData, arcDir, runDir )
+    arcEstimator.run_arc_estimate( iteration= iteration )
+
+    return arc 
+
+### Auxiliary functions. 
 def get_arc_bounds( arcDir: str ):
 
     return np.loadtxt( fname= arcDir + ARCBOUNDS )
 
-
 def est_harms_filename( iteration: int ):
     return ESTHARMONICS + f'{iteration:03d}.csv'
-
 
 def get_coefficient_index ( degree: int ):
     """For a tudat-concatenated harmonics coefficient list, returns the index
@@ -68,7 +80,6 @@ def get_coefficient_index ( degree: int ):
     sinIdx = int( ( degree**2 + degree - 2) / 2 )
 
     return cosIdx, sinIdx
-
 
 # NOTE: Partially AI MADE
 def log_arcwise_estimate( 
@@ -116,7 +127,6 @@ def load_last_arcwise_estimate( arcDir: str ) -> NDArray:
     lastRow = data[ -1 ]
 
     return lastRow[ 1: ] #TODO: Generalize to not only state arc params. 
-
 
 def arc_sweep_check( runDir: str, startArc: int, endArc: int ):
 
@@ -587,34 +597,59 @@ class multiArcEstimator( ):
     def run_per_arc_estimates(
         self,
         endArc: int | None= None,
-        startArc: int= 0 
+        startArc: int= 0,
+        cpuMargin: int= 2,
+        maxWorkers: int | None= None,
         ):
 
-        if not endArc: 
-            endArc = get_highest_folder( 
-                path= self.runDir, prefix= ARCPREFIX )
-            arc_sweep_check( 
-                runDir= self.runDir, startArc= startArc, endArc= endArc )
-        else: 
-            # Exceptions.
-            arc_sweep_check( 
-                runDir= self.runDir, startArc= startArc, endArc= endArc )
+        if endArc is None: 
+            endArc = get_highest_folder( path= self.runDir, prefix= ARCPREFIX )
+            
+        arc_sweep_check( 
+            runDir= self.runDir, startArc= startArc, endArc= endArc )
 
-        # Estimates arc-parameters.
-        for arc in range( startArc, endArc + 1 ):
+        arcs = range( startArc, endArc + 1 )
 
-            arcDir = make_folder( 
-                path= self.runDir, prefix= ARCPREFIX, number= arc 
+        ### Multiprocessing stuff. NOTE: Mostly AI.
+        # Multiprocessing workers.
+        cpuCount = os.cpu_count()
+        assert cpuCount is not None
+        if maxWorkers is None:
+            maxWorkers = min( len( arcs ), cpuCount - cpuMargin or 1 )
+
+        # Limits number of threads per numpy linear algebra operations. 
+        for var in ( 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS' ):
+            os.environ[ var ] = '1'
+
+        ctx = mp.get_context( 'spawn' )
+        failed = {}
+
+        with futures.ProcessPoolExecutor(
+            max_workers= maxWorkers, mp_context= ctx,
+            max_tasks_per_child= 1 ) as executor:
+
+            # Start all arcs. At most maxWorkers run at the same time; the rest wait.
+            futureToArc = {
+                executor.submit( exe_arcwise_estimate, self.inputData,
+                                 self.runDir, arc, self.iteration ): arc
+                for arc in arcs
+            }
+            # Report each arc as it finishes, in whatever order that happens.
+            for future in futures.as_completed( futureToArc ):
+                arc = futureToArc[ future ]
+                try:
+                    future.result()
+                    print( f'Arc {arc} estimated.' )
+                except futures.process.BrokenProcessPool:
+                    failed[ arc ] = 'process killed (likely out of memory)'
+                except Exception as error:
+                    failed[ arc ] = f'{type( error ).__name__}: {error}'
+        # ---- All arcs have finished here. ----
+
+        if failed:
+            raise RuntimeError(
+                f'Iteration {self.iteration}: arc estimates failed: {failed}'
             )
-
-            # Create single arc estimator.
-            arcEstimator = singleArcEstimator( 
-                inputData= self.inputData, 
-                arcDir= arcDir,
-                runDir= self.runDir )
-
-            # Run estimation.
-            arcEstimator.run_arc_estimate( self.iteration )
 
 
     def load_estimated_harmonics( 
@@ -973,8 +1008,8 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
 
         # Define estimator settings.
         estimatorInput.define_estimation_settings(
-            print_output_to_terminal= True,                # These two can be made into inputs. 
-            condition_number_warning_each_iteration= True, # These two can be made into inputs. 
+            print_output_to_terminal= False,                # These two can be made into inputs. 
+            condition_number_warning_each_iteration= False, # These two can be made into inputs. 
             save_design_matrix= True,
         )
 
