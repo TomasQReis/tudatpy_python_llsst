@@ -20,9 +20,15 @@ from src.environment.harmonics_class import harmonicsClass, pyshtoolsClass
 from tudatpy.interface import spice
 from tudatpy import estimation, dynamics
 from tudatpy.estimation.estimation_analysis import \
-    EstimationInput, estimation_convergence_checker, Estimator
+    EstimationInput, estimation_convergence_checker, Estimator, \
+    EstimationOutput
 from tudatpy.dynamics.parameters_setup import \
-    create_parameter_set, initial_states
+    create_parameter_set, initial_states, \
+    spherical_harmonics_c_coefficients, spherical_harmonics_s_coefficients, \
+    EstimatableParameterSettings
+from tudatpy.dynamics.parameters import \
+    EstimatableParameterSet
+    
 from tudatpy.dynamics.propagation import SingleArcSimulationResults
 
 from tudatpy.estimation.observations.observations_processing import \
@@ -34,7 +40,7 @@ from tudatpy.util import result2array
 from typing import Sequence
 import numpy as np
 from numpy.typing import NDArray
-
+from copy import deepcopy
 
 
 def get_arc_bounds( arcDir: str ):
@@ -288,7 +294,10 @@ class multiArcEstimator( ):
 
 
     ### CHECKED 
-    def make_observations( self, env: environmentClass ) -> tuple:
+    def make_observations( 
+        self, 
+        env: environmentClass 
+        ) -> tuple[ observationsClass, list[ observationsClass ] ]:
         ''' Creates a list of observation objects and assigns them to a class
         attribute. If given True for the 'varying' input, it uses the argument
         'value' for the assigned 'varyingParameter' as given in the template
@@ -393,8 +402,62 @@ class multiArcEstimator( ):
             )
 
 
+    
+    def make_arc_parameters( 
+        self, 
+        env: environmentClass
+        ) -> tuple[ EstimatableParameterSet, list[ EstimatableParameterSettings ] ]:
 
-class perArcEstimator ( multiArcEstimator ):
+        # Initial state parameter (mandatory)
+        arcParameters = initial_states(
+            propagator_settings= env.arcPropagationSettings,
+            bodies= env.systemOfBodies
+        )
+
+        arcParameterSet = create_parameter_set(
+            parameter_settings= arcParameters,
+            bodies= env.systemOfBodies
+        )
+
+        return arcParameterSet, arcParameters
+
+
+    ###
+    def make_global_parameters( 
+        self, 
+        env: environmentClass 
+        ) -> tuple[ EstimatableParameterSet, list[ EstimatableParameterSettings ] ]:
+
+        _ , arcGlobalParameters = self.make_arc_parameters( env )
+
+        arcGlobalParameters.append(
+            spherical_harmonics_c_coefficients(
+                body= env.frameOriginBody,
+                maximum_degree= self.estimationProperties['est_degree'],
+                maximum_order= self.estimationProperties['est_degree'],
+                minimum_degree= 2,
+                minimum_order= 0 
+            )
+        )
+        arcGlobalParameters.append(
+            spherical_harmonics_s_coefficients(
+                body= env.frameOriginBody,
+                maximum_degree= self.estimationProperties['est_degree'],
+                maximum_order= self.estimationProperties['est_degree'],
+                minimum_degree= 2,
+                minimum_order= 1 
+            )
+        )
+
+        arcGlobalParamSet = create_parameter_set(
+            parameter_settings= arcGlobalParameters,
+            bodies= env.systemOfBodies
+        )
+
+        return arcGlobalParamSet, arcGlobalParameters
+
+
+class singleArcEstimator ( multiArcEstimator ):
 
     def __init__(
         self, 
@@ -446,8 +509,11 @@ class perArcEstimator ( multiArcEstimator ):
 
 
 
-
-    def make_arc_environment( self, stateOffset: NDArray ): 
+    ### CHECKED 
+    def make_arc_environment( 
+        self, 
+        initialState: NDArray 
+        ): 
 
         # Make spacecraft and ground stations.
         self.make_spacecraft()
@@ -460,11 +526,6 @@ class perArcEstimator ( multiArcEstimator ):
             arcDir= self.arcDir
         )
 
-        # Get offset initial states.
-        offsetArcInitialState = self.get_arc_offset_initial_state(
-            stateOffset= stateOffset
-        )
-
         # Make reference environment propagation settings. 
         self.envRef.make_propagation_settings(
             dependentVariables= make_dependent_variables(
@@ -473,77 +534,80 @@ class perArcEstimator ( multiArcEstimator ):
                 extraVariables= None
             ),
             importInitialStates= True,
-            initialStatesArray= offsetArcInitialState
+            initialStatesArray= initialState
         )
 
-    def make_arc_parameters( 
-        self, 
-        arcParametersExtra: list | None= None ):
-
-        # Initial state parameter (mandatory)
-        arcParameters = dynamics.parameters_setup.initial_states(
-            propagator_settings= self.envRef.arcPropagationSettings,
-            bodies= self.envRef.systemOfBodies
-        )
-
-        if arcParametersExtra: arcParameters.extend( arcParametersExtra )
-
-        arcParameterSet = dynamics.parameters_setup.create_parameter_set(
-            parameter_settings= arcParameters,
-            bodies= self.envRef.systemOfBodies
-        )
-
-        return arcParameterSet
-
+    
+    ### CHECKED (At least working as it should)
     def get_arc_observations( self ):
 
-        return ObservationCollection.load_from_binary( self.arcDir + OBSARC ) # type: ignore
+        return  ObservationCollection.load_from_binary( # type: ignore
+                    self.arcDir + OBSARC )
+
+    def set_arc_observation_weight( 
+        self, 
+        arcObsCollection: ObservationCollection,
+        obsList: list[ observationsClass ] ) -> None:
+
+        for obs in obsList:
+            # Sets weight if it is defined. 
+            if obs.weightSigma > 0.0:
+                arcObsCollection.set_constant_weight(
+                    weight= 1 / ( obs.weightSigma ** 2 ),
+                    observation_parser= observation_parser(
+                        link_ends= obs.linkEndIds
+                    )
+                )
 
     def make_arc_estimator( 
         self,
+        parameterSet: EstimatableParameterSet,
+        stateEstimate: bool= True
         ): 
 
         # Make merged observations.
-        obsMerged, _ = self.make_observations( env= self.envRef )
-
-        # Compare observations.
-        simulatedArcObs = obsMerged.simulate_observation() 
+        obsMerged, obsList = self.make_observations( env= self.envRef )
 
         # Extract model settings for estimator. 
         assert isinstance( obsMerged, observationsClass )
         obsModelSettings = obsMerged.observationModelSettings
-    
-        # Get parameters.
-        arcParameterSet = self.make_arc_parameters()
 
         # Get arc observations. 
         arcObsCollection = self.get_arc_observations() 
-
-        assert isinstance( arcObsCollection, ObservationCollection )
-        print( arcObsCollection.get_observations()[0] )
+        self.set_arc_observation_weight( arcObsCollection, obsList )
 
         # Make estimator. 
         estimator = Estimator(
             bodies= self.envRef.systemOfBodies,
-            estimated_parameters= arcParameterSet,
+            estimated_parameters= parameterSet,
             observation_settings= obsModelSettings,
             propagator_settings= self.envRef.arcPropagationSettings
         )
+
+        # If only arc parameters, applies final correction (Static harmonics)
+        # and iterates n-times. Otherwise one iteration and no applying.
+        if stateEstimate: 
+            applyCorrection = True
+            iterations= self.maxIterations
+        else: 
+            applyCorrection= False
+            iterations= 1
+
 
         # Make estimator input.
         estimatorInput = EstimationInput(
             observations_and_times= arcObsCollection,
             convergence_checker= estimation_convergence_checker(
-                maximum_iterations= self.maxIterations,
+                maximum_iterations= iterations,
                 minimum_residual_change= self.minResidualChange
             ),
             inverse_apriori_covariance= [],
-            apply_final_parameter_correction= True
+            apply_final_parameter_correction= applyCorrection
         )
 
         # Define estimator settings.
         estimatorInput.define_estimation_settings(
-            print_output_to_terminal= True,                 # These two can be made into inputs. 
+            print_output_to_terminal= True,                # These two can be made into inputs. 
             condition_number_warning_each_iteration= True, # These two can be made into inputs. 
             save_design_matrix= True,
         )
@@ -552,64 +616,124 @@ class perArcEstimator ( multiArcEstimator ):
         
     def estimate_arc_state( self ):
 
+        arcParameterSet, arcParameters = self.make_arc_parameters( self.envRef )
+
         # Make estimator and input.
-        estimator, estimatorInput = self.make_arc_estimator()
+        estimator, estimatorInput = self.make_arc_estimator(
+            parameterSet= arcParameterSet
+        )
 
         # Run estimation. 
         estimationOutput = estimator.perform_estimation(
             estimation_input= estimatorInput
         )
 
-        return estimationOutput
+        return estimationOutput, arcParameters
 
-    def run_per_arc_estimate( self, save: bool= True ):
+    def run_arc_estimate( 
+        self,
+        save: bool= True ):
+
+        # Path for initial state best estimate. 
+        self.statePath = self.arcDir + ESTIMATEARCSTATE
+
+        # Imports initial state if a better estimate does not exist. 
+        if Path( self.statePath ).is_file():
+            arcState = np.loadtxt( self.statePath )
+        else:
+            arcState = self.get_arc_offset_initial_state(
+                stateOffset= self.estimationProperties['state_offset']
+            )
         
         # Reference environment. 
         self.make_arc_environment( 
-            stateOffset= self.estimationProperties['state_offset']
+            initialState= arcState
         )
 
         # Run estimation.
-        estimationOutput = self.estimate_arc_state()
+        estimationOutput, arcParameters = self.estimate_arc_state()
+
+        # Number of arc parameters. 
+        arcParameterNum = int( np.size( estimationOutput.final_parameters ) )
+
+        # Updates arc initial state. 
+        np.savetxt( self.arcDir + ESTIMATEARCSTATE, 
+            estimationOutput.final_parameters, fmt= "%26.17e" 
+        )
 
         if save: estimationOutput.save_to_binary( self.arcDir + ESTIMATEARCOUT ) # type: ignore
 
+        return estimationOutput, arcParameters, arcParameterNum
+
+
+    ### CHECKED (Size is correct) 
+    # TODO: Will need to be altered if apriori info is considered. 
+    def get_arc_normal_eqs( 
+        self,
+        arcState: NDArray
+        ) -> tuple[ NDArray, NDArray ]:
+
+        # Update reference environment with converged arc parameters.
+        self.make_arc_environment( initialState= arcState )
+
+        # Get arc-global parameter set. 
+        arcGlobalParameterSet, _ = self.make_global_parameters(
+            env= self.envRef
+        )
+
+        estimator, estimatorInput = self.make_arc_estimator(
+            stateEstimate= False,
+            parameterSet= arcGlobalParameterSet
+        )
+        # Estimate 
+        estimatorOut = estimator.perform_estimation( estimatorInput )
+
+        assert isinstance( estimatorOut, EstimationOutput )
+
+        # Get design matrix and final residuals.
+        H = estimatorOut.design_matrix
+        b = estimatorOut.final_residuals
+        W = estimatorInput.weight_matrix_diagonal   # Given as a 1D arr
+
+        # Make Normal matrix ...
+        nMatx = H.T @ ( W[:, None] * H )
+        # ... and right-hand side of normal equations. 
+        rightSide = H.T @ ( W * b )
+
+        return nMatx, rightSide 
+
+
+    ### CHECKED ( Outputting right size )
+    # TODO: Will need to be altered if apriori info is considered.
+    def get_arc_decomposition( 
+        self,
+        localIdx: int,
+        nMatx: NDArray,
+        rightSide: NDArray,
+        save: bool= True
+        ) -> None: 
+
+        ### Split normal equations.
+        # Local-local information.
+        nLL = nMatx[ :localIdx, :localIdx ]
+        rightL = rightSide[ :localIdx ]
+        # Local-global information. 
+        nLG = nMatx[ :localIdx, localIdx: ]
+        rightG = rightSide[ localIdx: ]
+        # Global-global information. 
+        nGG = nMatx[ localIdx:, localIdx: ]
+
+        # Decompose (reduce) normal equations.
+        nMatxDec = nGG - nLG.T @ ( np.linalg.inv( nLL ) @ nLG )
+        rightDec = rightG - nLG.T @ ( np.linalg.inv( nLL ) @ rightL )
+
+        # Save to file. 
+        if save:
+            np.savez( file= self.arcDir + ARCNORMALEQS, 
+                      nMatxDec= nMatxDec, rightDec= rightDec )
         
-
-
-
-
-
     
     
-
-    def arc_wise_normal_eq_elements(
-        self
-    ): pass
-        ### Single-iteration state and gravity estimate for arc with converged
-        ### state values. 
-
-        ### Extract design and weight matrix and resiuals. 
-
-        ### Per arc normal matrix and right-hand side vector. 
-
-    def local_global_decompose( self ): pass
-
-        ### Take single-arc elements.
-
-        ### Split into local and global terms. 
-
-    def reduce_arc_elements( self ): pass
-
-        # Take single arc split terms. 
-
-        # Return reduced form. 
-
-    def global_elements( self ): pass
-
-        # Take reduced form arc elements. ( list of arrays )
-
-        # Return global normal equation elements. 
 
     def global_solve( self ): pass
 

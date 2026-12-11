@@ -11,6 +11,9 @@ OBSGLOBAL = 'global_obs'
 ARCBOUNDS = 'arc_limits.csv'
 
 ESTIMATEARCOUT = 'arc_estimate_out'
+ESTIMATEARCSTATE = 'arc_estimate_state.csv'
+
+ARCNORMALEQS        = 'arc_normal_eqs.npz'
 
 ### Constant directory prefixes. 
 ARCPREFIX = 'arc_'
