@@ -6,13 +6,13 @@ set_properties:
     - ref_env
     - arc_len
   param_values:             # :list[ float ]
-    - 7200.0
+    - 0.0
 
 
 # ===== ESTIMATION PROPERTIES =====
 est_properties: 
-  est_degree: 5             # :int 
-  max_iters: 10              # :int
+  est_degree: 15             # :int 
+  max_iters: 5              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
   - 10.0    
@@ -33,7 +33,7 @@ est_properties:
     start_minute: 0         # Minute
     start_second: 0         # Second
   total_len: 
-    total_days: 4           # Days
+    total_days: 14           # Days
     total_hours: 0          # Hours
     total_minutes: 0        # Minutes
 
@@ -44,10 +44,10 @@ env_properties:
   # == REALITY ==
   real_env:
     step: 10.0              # :float
-    arc_len: 0.0            # :float
+    arc_len: 172800.0            # :float
 
     level: 3                # :int
-    degree: 5               # :int
+    degree: 15               # :int
     custom_flag: 1          # :int (0 or 1)
     custom_file: models/gravity/gggrx_420l_formatted.csv        # :str (local path)
 
@@ -56,10 +56,10 @@ env_properties:
   # == REFERENCE ==
   ref_env:
     step: 20.0              # :float
-    arc_len: 86400.0            # :float
+    arc_len: 0.0            # :float
 
     level: 3                # :int
-    degree: 5               # :int
+    degree: 15               # :int
     custom_flag: 1          # :int (0,1)
     custom_file: models/gravity/lp150q_formatted.csv         # :str (local path)
 

@@ -24,6 +24,7 @@ from src.observations.validation_models import \
 
 ### External library imports.
 import numpy as np
+import os
 
 ### Tudat imports
 from tudatpy.estimation.observations import \
@@ -47,49 +48,47 @@ if __name__ == "__main__":
     currentSet.run_set() """
 
 
-
     # TESTING
 
     from src.estimation.multiarc import *
 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
-    runPath = make_folder( path= 'results/20261210/', prefix= 'multiarcTest_', number= 1 )
-    """ estimator = multiArcEstimator(
+    runPath = make_folder( path= 'results/20261211/', prefix= 'multiarcTest_', number= 1 )
+    estimator = multiArcEstimator(
         inputData= inputData,
         runDir= runPath,
     )
 
+
     estimator.simulate_reality()
     estimator.simulate_observations()
     
-    estimator.run_multiarc_estimation( maxIters= 2 ) """
-
-
-    setEstimator = setClass( 
-        resultsPath= 'results/', 
-        inputPath= 'inputs/example_input.yaml'
-    )
-    setEstimator.sweep()
+    estimator.run_multiarc_estimation( maxIters= 3 ) 
 
 
     realHarms = harmonicsClass.from_file( 
-        'results/20261210/multiarcTest_001/real_harmonics.csv' )
+        'results/20261211/multiarcTest_001/real_harmonics.csv' )
     refHarms = harmonicsClass.from_file( LP150Q )
     estimatedHarms = harmonicsClass.from_file( 
-        'results/20261210/multiarcTest_001/iters_log/estimated_harmonics_iteration_002.csv' )
+        'results/20261211/multiarcTest_001/iters_log/estimated_harmonics_iteration_005.csv' )
 
     deltaStart = realHarms.from_difference( refHarms )
     deltaFinal = realHarms.from_difference( estimatedHarms )
 
+    estimatedPish = pyshtoolsClass.from_harmonicsClass( estimatedHarms )
+    
     deltaStartPsh = pyshtoolsClass.from_harmonicsClass( deltaStart )
-    runDir = 'results/20261210/multiarcTest_001/'
+    runDir = 'results/20261211/multiarcTest_001/'
+
+    estimatedPish.plot_gravity_anomaly( title= 'Estimated Anomaly', save= True,
+                                            fileDir= runDir,fileName= 'estimated_anomaly.png' )
     deltaStartPsh.plot_gravity_anomaly( title= 'Initial Anomaly Error', save= True,
                                         fileDir= runDir,fileName= 'initial_anomaly.png' )
     deltaFinalPsh = pyshtoolsClass.from_harmonicsClass( deltaFinal )
     deltaFinalPsh.plot_gravity_anomaly( title= 'Final Anomaly Error', save= True,
-                                        fileDir= runDir, fileName= 'final_anomaly.png')
+                                        fileDir= runDir, fileName= 'estimated_error_anomaly.png')
 
-    
+
 
     """ arc2Estimated = EstimationOutput.load_from_binary(
         'results/20261210/multiarcTest_001/arc_002/arc_estimate_out'
