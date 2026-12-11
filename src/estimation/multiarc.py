@@ -43,6 +43,9 @@ from numpy.typing import NDArray
 from scipy.linalg import cho_factor, cho_solve
 
 
+### Multiprocessing functions. 
+def exe_arcwise_estimate(): pass
+
 
 def get_arc_bounds( arcDir: str ):
 
@@ -369,7 +372,7 @@ class multiArcEstimator( ):
 
     ### CHECKED
     def simulate_reality( self, save: bool= True ):
-
+        print( 'Simulating reality.')
         # Make reality environment and settings. 
         self.envReal = self.make_environment( 
             envType= 'global', envProperties= self.envRealProperties )
@@ -467,6 +470,7 @@ class multiArcEstimator( ):
         return obsMerged, obsList
 
     def simulate_observations( self, save: bool= True ):
+        print( 'Simulating observations.')
 
         # Make merged observations and list. 
         obsMerged, obsList = self.make_observations( env= self.envReal )
@@ -613,7 +617,6 @@ class multiArcEstimator( ):
             arcEstimator.run_arc_estimate( self.iteration )
 
 
-
     def load_estimated_harmonics( 
         self, 
         iteration: int= 1,
@@ -710,6 +713,7 @@ class multiArcEstimator( ):
         startArc: int= 0,
         endArc: int | None= None,
         ): 
+        print( 'Calculating global correction vector.' )
 
         if not endArc: 
             endArc = get_highest_folder( 
@@ -786,7 +790,7 @@ class multiArcEstimator( ):
                 )
 
 
-
+    ### Main method. 
     def run_multiarc_estimation( 
         self,
         maxIters: int= 2,
@@ -808,6 +812,7 @@ class multiArcEstimator( ):
             deltaG, covarG = self.run_global_correction()
             
             # Apply corrections.
+            print( 'Applying corrections.' )
             self.apply_global_correction( deltaGlobalParams= deltaG )
             self.apply_arcwise_correction( deltaG= deltaG )
             
@@ -1041,6 +1046,11 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
             arcState = self.get_arc_offset_initial_state(
                 stateOffset= self.estimationProperties['state_offset']
             )
+            # TODO: Generalize for initial parameters. 
+            log_arcwise_estimate( 
+                filePath= self.arcDir + ARCPARAMSFILE, iteration= 0,
+                arcParameters= arcState 
+            )
         
         # Reference environment. 
         self.make_arc_environment( 
@@ -1055,9 +1065,9 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         arcParameterNum = int( np.size( estimationOutput.final_parameters ) )
 
         # Updates arc parameters. 
-        log_arcwise_estimate( 
+        """ log_arcwise_estimate( 
             filePath= self.arcDir + ARCPARAMSFILE, iteration= iteration,
-            arcParameters= estimationOutput.final_parameters )
+            arcParameters= estimationOutput.final_parameters ) """
 
         if save: estimationOutput.save_to_binary( self.arcDir + ESTIMATEARCOUT ) # type: ignore
 

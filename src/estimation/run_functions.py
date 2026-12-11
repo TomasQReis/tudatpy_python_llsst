@@ -43,12 +43,6 @@ from src.estimation.input import \
 from src.visualization.plotting import generalized_plot_2d
 
 
-# Constants
-MEMORYLOG = 'memory_log.txt'
-
-
-
-
 def execute_run( runPath: str, inputPath: str, parameter: list[ str | dict ],
                  runNum: int, value ):
 
