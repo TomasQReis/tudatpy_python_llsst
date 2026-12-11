@@ -54,33 +54,17 @@ if __name__ == "__main__":
 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
     runPath = make_folder( path= 'results/20261210/', prefix= 'multiarcTest_', number= 1 )
-    """ estimator = multiArcEstimator(
+    estimator = multiArcEstimator(
         inputData= inputData,
         runDir= runPath,
     )
 
-    estimator.parse_input()
-    estimator.simulate_reality()
-    
+    """ estimator.simulate_reality()
     estimator.simulate_observations() """
+    
+    estimator.run_multiarc_estimation( maxIters= 2 )
 
-
-
-    arcEstimator = singleArcEstimator( inputData, 'results/20261210/multiarcTest_001/arc_002/' )
-    """ estimationOutput, arcParameters, arcParameterNum = arcEstimator.run_arc_estimate()
-    nMatx, rightSide = arcEstimator.get_arc_normal_eqs(
-        arcState= np.loadtxt( 'results/20261210/multiarcTest_001/arc_002/arc_estimate_state.csv' )
-    ) """
-
-
-
-
-    arcDecs = np.load( 'results/20261210/multiarcTest_001/arc_002/arc_normal_eqs.npz' )
-    nMatxDec = arcDecs[ 'nMatxDec' ]
-    rightDec = arcDecs[ 'rightDec' ]
-    print( np.shape( nMatxDec ) )
-    print( np.shape( rightDec) )
-
+    
 
     """ arc2Estimated = EstimationOutput.load_from_binary(
         'results/20261210/multiarcTest_001/arc_002/arc_estimate_out'

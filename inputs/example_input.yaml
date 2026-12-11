@@ -34,7 +34,7 @@ est_properties:
     start_second: 0         # Second
   total_len: 
     total_days: 0           # Days
-    total_hours: 12          # Hours
+    total_hours: 8          # Hours
     total_minutes: 0        # Minutes
 
 # ===== ENVIRONMENT PROPERTIES =====
@@ -55,13 +55,13 @@ env_properties:
 
   # == REFERENCE ==
   ref_env:
-    step: 5.0              # :float
+    step: 10.0              # :float
     arc_len: 0.0            # :float
 
     level: 3                # :int
     degree: 5               # :int
     custom_flag: 1          # :int (0,1)
-    custom_file: models/gravity/gggrx_420l_formatted.csv         # :str (local path)
+    custom_file: models/gravity/lp150q_formatted.csv         # :str (local path)
 
     orientation: J2000      # :str
 
