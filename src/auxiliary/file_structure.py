@@ -3,21 +3,22 @@ from pathlib import Path
 import re
 
 ### Constant filenames.
+# Arc-specific
 REALARC = 'arc_prop_results'
 REALGLOBAL = 'global_prop_results'
-
 OBSARC = 'arc_obs'
-OBSGLOBAL = 'global_obs'
-
 ARCBOUNDS = 'arc_limits.csv'
-
-ESTIMATEARCOUT = 'arc_estimate_out'
-ESTIMATEARCSTATE = 'arc_params_estimate.csv'
-
+ESTIMATEARCOUT  = 'arc_estimate_out'
+ARCPARAMSFILE   = 'arc_params_estimate.csv'
 ARCNORMALEQS        = 'arc_normal_eqs.npz'
+# Global
+OBSGLOBAL = 'global_obs'
+REFHARMONICS        = 'reference_harmonics.csv'
+ESTHARMONICS        = 'estimated_harmonics_iteration_'
 
 ### Constant directory prefixes. 
 ARCPREFIX = 'arc_'
+ITERATIONHISTORY = 'iters_log/'
 
 def make_folder( path:str, prefix: str, number: int ):
         '''Makes folder with input prefix and number in indicated path.
@@ -38,8 +39,6 @@ def make_folder( path:str, prefix: str, number: int ):
         Path( outPath ).mkdir( parents= True, exist_ok= True )
 
         return outPath
-
-
 
 def get_highest_folder( 
     path: str,
