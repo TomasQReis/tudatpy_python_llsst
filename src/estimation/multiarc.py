@@ -603,7 +603,7 @@ class multiArcEstimator( ):
         self,
         endArc: int | None= None,
         startArc: int= 0,
-        cpuMargin: int= 2,
+        cpuMargin: int= 4,
         maxWorkers: int | None= None,
         ):
 
@@ -619,6 +619,8 @@ class multiArcEstimator( ):
         # Multiprocessing workers.
         cpuCount = os.cpu_count()
         assert cpuCount is not None
+        
+        # TODO: Margin should be made into something that depends on expected memory usage.  
         if maxWorkers is None:
             maxWorkers = min( len( arcs ), cpuCount - cpuMargin or 1 )
 
@@ -854,6 +856,7 @@ class multiArcEstimator( ):
         ): 
         # Assumes existing reality and observation simulations. 
         stopFlag = False
+        runLog = self.runDir + MEMORYLOG
 
         # Save reference harmonics as 0th estimate. 
         self.load_estimated_harmonics( startingIteration= True )
@@ -863,12 +866,19 @@ class multiArcEstimator( ):
 
             # Per arc estimates. 
             self.run_per_arc_estimates()
+            print( 'Arcwise estimate complete.' )
             deltaG, covarG = self.run_global_correction()
+            log_memory( runLog, 'global corrections obtained', self.iteration )
             
             # Apply corrections.
             print( 'Applying corrections.' )
+            reset_peak_memory()
             self.apply_global_correction( deltaGlobalParams= deltaG )
+            log_memory( runLog, 'global correction applied', self.iteration )
+
+            reset_peak_memory()
             self.apply_arcwise_correction( deltaG= deltaG )
+            log_memory( runLog, 'arc-wise corrections applied', self.iteration )
             
             self.iteration += 1
 

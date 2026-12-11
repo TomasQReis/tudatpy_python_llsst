@@ -53,7 +53,7 @@ if __name__ == "__main__":
     from src.estimation.multiarc import *
 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
-    runPath = make_folder( path= 'results/20261211/', prefix= 'multiarcTest_', number= 1 )
+    runPath = make_folder( path= 'results/20261211/', prefix= 'multiarcTest_', number= 3 )
     estimator = multiArcEstimator(
         inputData= inputData,
         runDir= runPath,
@@ -66,11 +66,11 @@ if __name__ == "__main__":
     estimator.run_multiarc_estimation( maxIters= 3 ) 
 
 
-    realHarms = harmonicsClass.from_file( 
+    """ realHarms = harmonicsClass.from_file( 
         'results/20261211/multiarcTest_001/real_harmonics.csv' )
     refHarms = harmonicsClass.from_file( LP150Q )
     estimatedHarms = harmonicsClass.from_file( 
-        'results/20261211/multiarcTest_001/iters_log/estimated_harmonics_iteration_005.csv' )
+        'results/20261211/multiarcTest_001/iters_log/estimated_harmonics_iteration_003.csv' )
 
     deltaStart = realHarms.from_difference( refHarms )
     deltaFinal = realHarms.from_difference( estimatedHarms )
@@ -86,7 +86,7 @@ if __name__ == "__main__":
                                         fileDir= runDir,fileName= 'initial_anomaly.png' )
     deltaFinalPsh = pyshtoolsClass.from_harmonicsClass( deltaFinal )
     deltaFinalPsh.plot_gravity_anomaly( title= 'Final Anomaly Error', save= True,
-                                        fileDir= runDir, fileName= 'estimated_error_anomaly.png')
+                                        fileDir= runDir, fileName= 'estimated_error_anomaly.png') """
 
 
 
