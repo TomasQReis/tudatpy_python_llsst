@@ -37,10 +37,11 @@ from tudatpy.util import result2array
 
 
 ### Library imports. 
-from typing import Sequence
+
 import numpy as np
 from numpy.typing import NDArray
-from copy import deepcopy
+from scipy.linalg import cho_factor, cho_solve
+
 
 
 def get_arc_bounds( arcDir: str ):
@@ -48,27 +49,45 @@ def get_arc_bounds( arcDir: str ):
     return np.loadtxt( fname= arcDir + ARCBOUNDS )
 
 
+def arc_sweep_check( runDir: str, startArc: int, endArc: int ):
+
+    if endArc < 0: raise ValueError(
+        f'End arc smaller than zero: got {endArc}'
+    )
+    if startArc < 0: raise ValueError(
+        f'Start arc smaller than zero: got {startArc}'
+    )
+    if endArc < startArc:
+        raise ValueError(
+            'End arc is before starting arc: \n' \
+            f'startArc: {startArc} --- endArc:{endArc}'
+        )
+    if endArc > get_highest_folder( path= runDir, prefix= ARCPREFIX ):
+        raise ValueError(
+            'End arc is larger than available arcs.\n' \
+            f'endArc:{endArc} -- largest arc:{get_highest_folder( 
+                path= runDir, prefix= ARCPREFIX ) }'
+        )
+
 
 
 class multiArcEstimator( ):
+
     def __init__(
         self, 
         inputData: yamlInput,
-        runDir: str,               # Set path
-        #parameter: list[ str | dict ],     # Parameter
-        #runNum: int,
-        #value, 
+        runDir: str,               
     ) -> None: 
 
         self.inputData = inputData
         self.runDir = runDir
 
+        self.parse_input()
+
         spice.load_standard_kernels()
     
     ### CHECKED
     def parse_input( self ):
-    
-        # Deep copy input data. 
 
         # Estimator properties.
         self.estimationProperties = self.inputData.get_estimation()
@@ -201,6 +220,10 @@ class multiArcEstimator( ):
             ValueError: If the central body is not supported.
         """
 
+        # Make spacecraft and ground stations. 
+        self.make_spacecraft()
+        self.make_ground_stations()
+
         # End epoch.
         endEpoch = self.estimationProperties[ 'start_epoch' ] + date_to_seconds(
             date= self.estimationProperties[ 'total_len' ]
@@ -213,10 +236,12 @@ class multiArcEstimator( ):
                 endEpoch    = self.estimationProperties[ 'start_epoch' ] + date_to_seconds(
                             date= self.estimationProperties[ 'total_len' ]
                         )
+                keepEnv = True
             case 'arc': 
                 assert arcDir is not None
                 arcLength   = 0.0
                 startEpoch, endEpoch = get_arc_bounds( arcDir= arcDir )
+                keepEnv = False
             case _:
                 raise ValueError(
                     f'envType not recognized. Must be "global" or "arc". Got: {envType}'
@@ -225,7 +250,7 @@ class multiArcEstimator( ):
         # Check central body and match environment creation. 
         match self.centralBody:
             case 'Moon':
-                return moonEnvironment(
+                env = moonEnvironment(
                     level= envProperties[ 'level' ],
                     harmonicsMaxDegree= envProperties[ 'degree' ],
                     simStartEpoch= startEpoch,
@@ -246,6 +271,16 @@ class multiArcEstimator( ):
                 f"Environment central body not recognized: {self.centralBody}"
             )
 
+        env.make_propagation_settings(
+            dependentVariables= make_dependent_variables(
+                mainSpacecraftName= self.scList[0].name,
+                centralBodyName= env.frameOriginBody,
+                extraVariables= None
+            ),
+            keepEnvironment= keepEnv,
+        )
+
+        return env
 
     ### CHECKED
     def save_environment_harmonics( 
@@ -268,21 +303,10 @@ class multiArcEstimator( ):
     ### CHECKED
     def simulate_reality( self, save: bool= True ):
 
-        # Make spacecraft and ground stations. 
-        self.make_spacecraft()
-        self.make_ground_stations()
-
         # Make reality environment and settings. 
         self.envReal = self.make_environment( 
             envType= 'global', envProperties= self.envRealProperties )
-        self.envReal.make_propagation_settings(
-            dependentVariables= make_dependent_variables(
-                mainSpacecraftName= self.scList[0].name,
-                centralBodyName= self.envReal.frameOriginBody,
-                extraVariables= None
-            ),
-            keepEnvironment= True,
-        )
+
         # Simulate reality.
         self.envReal.propagate_global()
         # Save propagation and harmonics. 
@@ -402,7 +426,7 @@ class multiArcEstimator( ):
             )
 
 
-    
+    ### CHECKED
     def make_arc_parameters( 
         self, 
         env: environmentClass
@@ -422,7 +446,7 @@ class multiArcEstimator( ):
         return arcParameterSet, arcParameters
 
 
-    ###
+    ### CHECKED
     def make_global_parameters( 
         self, 
         env: environmentClass 
@@ -457,6 +481,113 @@ class multiArcEstimator( ):
         return arcGlobalParamSet, arcGlobalParameters
 
 
+    # TODO: Will need to be altered if apriori info is considered.
+    #
+    def make_global_equation( 
+        self,
+        globalParamNum: int,
+        startArc: int,
+        endArc: int,
+        ) -> tuple[ NDArray, NDArray ]:
+
+        # Zero global equation elements. Depend on number of global parameters. 
+        nG = np.zeros( ( globalParamNum, globalParamNum ) )
+        rightG = np.zeros( globalParamNum )
+
+        # Collect and add up all arc reduced normal equations. 
+        for arcIndx in range( startArc, endArc + 1 ):
+            # Single arc folder. 
+            arcDir = make_folder( 
+                path= self.runDir, prefix= ARCPREFIX, number= arcIndx
+            )
+
+            # Reads saved values. 
+            arcNormalEqs = np.load( arcDir + ARCNORMALEQS )
+            nG += arcNormalEqs[ 'nRed' ]
+            rightG += arcNormalEqs[ 'rightRed' ]
+
+        # Add apriori information here. After the summation is done and only
+        # using the global parameter covariance. 
+
+        return nG, rightG
+
+
+    ### CHECKED 
+    def run_per_arc_estimates(
+        self,
+        endArc: int | None= None,
+        startArc: int= 0 
+        ):
+
+        if not endArc: 
+            endArc = get_highest_folder( 
+                path= self.runDir, prefix= ARCPREFIX )
+            arc_sweep_check( 
+                runDir= self.runDir, startArc= startArc, endArc= endArc )
+        else: 
+            # Exceptions.
+            arc_sweep_check( 
+                runDir= self.runDir, startArc= startArc, endArc= endArc )
+
+        # Estimates arc-parameters.
+        for arc in range( startArc, endArc + 1 ):
+
+            arcDir = make_folder( 
+                path= self.runDir, prefix= ARCPREFIX, number= arc 
+            )
+
+            # Create single arc estimator.
+            arcEstimator = singleArcEstimator( 
+                inputData= self.inputData, arcDir= arcDir )
+
+            # Run estimation.
+            arcEstimator.run_arc_estimate()
+
+
+
+    def run_global_estimate( 
+        self,
+        startArc: int= 0,
+        endArc: int | None= None,
+        ): 
+
+        if not endArc: 
+            endArc = get_highest_folder( 
+                path= self.runDir, prefix= ARCPREFIX )
+            arc_sweep_check( 
+                runDir= self.runDir, startArc= startArc, endArc= endArc )
+        else: 
+            arc_sweep_check( 
+                runDir= self.runDir, startArc= startArc, endArc= endArc )
+
+        # In case this is done outside the initial simulation.
+        # Recreates real environment object. 
+        if not hasattr( self, 'envReal' ):
+            self.envReal = self.make_environment( 
+                envType= 'global', envProperties= self.envRealProperties )
+
+        # Number of global parameters. 
+        arcParamSet, _ = self.make_arc_parameters( env= self.envReal )
+        totalParamSet, _ = self.make_global_parameters( env= self.envReal )
+        globalParamNum = totalParamSet.parameter_set_size - arcParamSet.parameter_set_size
+
+        # Assemble global equations. 
+        nG, rightG = self.make_global_equation(
+            globalParamNum= globalParamNum, startArc= startArc, endArc= endArc
+        )
+
+        # Solve for global parameter correction and covariance. 
+        deltaG = np.linalg.solve( nG, rightG )
+        covarG = np.linalg.inv( nG )        # Cholesky not applied here. 
+
+        # Load current estimated field. 
+        print( deltaG )
+        
+
+        
+
+
+    
 class singleArcEstimator ( multiArcEstimator ):
 
     def __init__(
@@ -507,18 +638,11 @@ class singleArcEstimator ( multiArcEstimator ):
         return initialState + np.tile( stateOffset, spacecraftNum )
 
 
-
-
     ### CHECKED 
     def make_arc_environment( 
         self, 
         initialState: NDArray 
         ): 
-
-        # Make spacecraft and ground stations.
-        self.make_spacecraft()
-        self.make_ground_stations()
-
         # Make arc-wise reference environment. 
         self.envRef = self.make_environment( 
             envProperties= self.envRefProperties,
@@ -663,8 +787,12 @@ class singleArcEstimator ( multiArcEstimator ):
 
         if save: estimationOutput.save_to_binary( self.arcDir + ESTIMATEARCOUT ) # type: ignore
 
-        return estimationOutput, arcParameters, arcParameterNum
+        nMatx, rightSide = self.get_arc_normal_eqs( 
+            estimationOutput.final_parameters )
 
+        self.get_arc_reduced_eqs( 
+            localIdx= arcParameterNum, nMatx= nMatx, rightSide= rightSide )
+        
 
     ### CHECKED (Size is correct) 
     # TODO: Will need to be altered if apriori info is considered. 
@@ -705,7 +833,7 @@ class singleArcEstimator ( multiArcEstimator ):
 
     ### CHECKED ( Outputting right size )
     # TODO: Will need to be altered if apriori info is considered.
-    def get_arc_decomposition( 
+    def get_arc_reduced_eqs( 
         self,
         localIdx: int,
         nMatx: NDArray,
@@ -723,17 +851,34 @@ class singleArcEstimator ( multiArcEstimator ):
         # Global-global information. 
         nGG = nMatx[ localIdx:, localIdx: ]
 
-        # Decompose (reduce) normal equations.
-        nMatxDec = nGG - nLG.T @ ( np.linalg.inv( nLL ) @ nLG )
-        rightDec = rightG - nLG.T @ ( np.linalg.inv( nLL ) @ rightL )
+        # Cholesky decomposition for inverse.
+        nLLDec = cho_factor( nLL )
+
+        # Reduced normal equations.
+        # Cho solve does equivalent of nLL^-1 @ nLG and rightL
+        nRed = nGG - nLG.T @ ( cho_solve( nLLDec, nLG ) )
+        rightRed = rightG - nLG.T @ ( cho_solve( nLLDec, rightL ) )
 
         # Save to file. 
         if save:
-            np.savez( file= self.arcDir + ARCNORMALEQS, 
-                      nMatxDec= nMatxDec, rightDec= rightDec )
-        
-    
-    
+            np.savez( 
+                file= self.arcDir + ARCNORMALEQS, 
+                nLL= nLL, nLG= nLG, rightL= rightL,     # Local elements
+                nRed= nRed, rightRed= rightRed          # Reduced elements
+            )
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     def global_solve( self ): pass
 
