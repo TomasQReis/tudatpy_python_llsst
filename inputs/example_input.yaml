@@ -15,12 +15,12 @@ est_properties:
   max_iters: 10              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
-  - 0.0    
-  - 0.0 
-  - 0.0 
-  - 0.0 
-  - 0.0 
-  - 0.0
+  - 10.0    
+  - 10.0 
+  - 10.0 
+  - 0.1 
+  - 0.1 
+  - 0.1
   apriori_cov: 1
 
 

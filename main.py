@@ -29,6 +29,7 @@ import numpy as np
 from tudatpy.estimation.observations import \
     ObservationCollection
 from tudatpy.dynamics.propagation import SingleArcSimulationResults
+from tudatpy.estimation.estimation_analysis import EstimationOutput
 
 #
 ### Directories 
@@ -65,10 +66,30 @@ if __name__ == "__main__":
 
 
 
-    arcEstimator = perArcEstimator( inputData, 'results/20261210/multiarcTest_001/arc_001/' )
-    arcEstimator.make_arc_environment( np.zeros(6) )
-    arcEstimator.make_arc_estimator()
+    arcEstimator = singleArcEstimator( inputData, 'results/20261210/multiarcTest_001/arc_002/' )
+    """ estimationOutput, arcParameters, arcParameterNum = arcEstimator.run_arc_estimate()
+    nMatx, rightSide = arcEstimator.get_arc_normal_eqs(
+        arcState= np.loadtxt( 'results/20261210/multiarcTest_001/arc_002/arc_estimate_state.csv' )
+    ) """
 
+
+
+
+    arcDecs = np.load( 'results/20261210/multiarcTest_001/arc_002/arc_normal_eqs.npz' )
+    nMatxDec = arcDecs[ 'nMatxDec' ]
+    rightDec = arcDecs[ 'rightDec' ]
+    print( np.shape( nMatxDec ) )
+    print( np.shape( rightDec) )
+
+
+    """ arc2Estimated = EstimationOutput.load_from_binary(
+        'results/20261210/multiarcTest_001/arc_002/arc_estimate_out'
+        )
+    assert isinstance( arc2Estimated, EstimationOutput )
+    print( arc2Estimated.final_parameters ) 
+    arc2 = SingleArcSimulationResults.load_from_binary( 
+        'results/20261210/multiarcTest_001/arc_002/arc_prop_results')
+    print( arc2Estimated.final_parameters - result2array( arc2.state_history )[0,1:] ) """
     
     
     #print( arcEstimator.get_arc_real_inital_state( ) )
