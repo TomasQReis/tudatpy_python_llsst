@@ -78,6 +78,22 @@ class harmonicsClass ():
         self.harmonicsDegree = harmonicsDegree
 
     @classmethod
+    def from_flat_arr(  
+        cls, 
+        flatArr: NDArray, 
+        degree: int,
+        gravityParameter: float,
+        referenceRadius: float 
+        ) -> harmonicsClass:
+        cosIdx, _ = get_coefficient_index( degree )
+
+        cosCoeffs = flatArr[ :cosIdx ]
+        sinCoeffs = flatArr[ cosIdx: ]
+
+        return cls( cosCoeffs, sinCoeffs, gravityParameter, referenceRadius,
+                    degree )
+
+    @classmethod
     def from_environment( cls, environment: environmentClass ):
         """Takes spherical harmonic coefficient data from environment."""
 
@@ -396,7 +412,13 @@ class harmonicsClass ():
 
         return fig, ax
 
-class pyshtoolsClass ():
+    def get_coeffs_flat( self ):
+        # Return coefficients flattened. 
+        return np.append( self.cosCoeffs, self.sinCoeffs )
+
+
+
+class pyshtoolsClass (): # ====================================================
 
     def __init__(
         self,
