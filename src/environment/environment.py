@@ -475,7 +475,9 @@ class environmentClass ():
         propagatorSettings = [] 
         
         # Initial states. 
-        if not importInitialStates:
+        if importInitialStates:
+            self.spacecraftInitialStates = initialStatesArray
+        else: 
             self.make_spacecraft_initial_states( )
 
         ### If single arc create standard translational settings. 
@@ -510,31 +512,22 @@ class environmentClass ():
 
             ### Checks whether importing initial states. 
             # Differs in initial state assignment and transfer_state_to_next_arc.
-            if importInitialStates:
 
-                # Initial states array from argument. 
-                self.spacecraftInitialStates = initialStatesArray
+            # Settings per arc. 
+            for arc in range(self.arcNumber):
 
-                # Settings per arc. 
-                for arc in range(self.arcNumber):
-                    # Arc termination time. 
-                    if arc < self.arcNumber-1: 
-                        arcFinalTime = self.simStartEpoch + self.arcLength * (arc+1) 
-                    else: 
-                        # Avoids propagating beyond final epoch. 
-                        arcFinalTime = self.simEndEpoch
+                # Create termination settings.
+                terminationSettings = propagation_setup.propagator.time_termination(
+                    self.arcEpochs[ arc + 1 ] 
+                )
 
-                    # Create termination settings.
-                    terminationSettings = propagation_setup.propagator.time_termination(
-                        self.arcEpochs[ arc + 1 ] 
-                    )
+                # Arc initial time. 
+                arcInitialEpoch = self.arcEpochs[ arc ]
 
-                    # Arc initial time. 
-                    arcInitialEpoch = self.arcEpochs[ arc ]
-
-                    # Create propagation settings. 
-                    # NOTE: Multi-arc is set up to use integration results to find initial
-                    # State of each subsequent arc. 
+                # Create propagation settings. 
+                # NOTE: Multi-arc is set up to use integration results to find initial
+                # State of each subsequent arc. 
+                if importInitialStates:
                     singleArcPropagatorSetting = propagation_setup.propagator.translational(
                         central_bodies= centralBodies,
                         acceleration_models= acccelerationModels,
@@ -544,29 +537,8 @@ class environmentClass ():
                         termination_settings= terminationSettings,
                         integrator_settings= integratorSettings,
                         output_variables= dependentVariables,
-                    ) 
-
-                    propagatorSettings.append( singleArcPropagatorSetting )
-
-                self.perArcPropSettings = propagatorSettings
-
-                self.arcPropagationSettings = propagation_setup.propagator.multi_arc(
-                    single_arc_settings= propagatorSettings,
-                    transfer_state_to_next_arc= False
-                )
-            else:
-                # Settings per arc. Now transfer state to next arc during propagation. 
-                for arc in range(self.arcNumber):
-
-                    # Create termination settings.
-                    terminationSettings = propagation_setup.propagator.time_termination(
-                        self.arcEpochs[ arc + 1 ] 
                     )
-
-                    # Arc initial time. 
-                    arcInitialEpoch = self.arcEpochs[ arc ]
-
-                    # Create propagation settings. 
+                else: 
                     singleArcPropagatorSetting = propagation_setup.propagator.translational(
                         central_bodies= centralBodies,
                         acceleration_models= acccelerationModels,
@@ -576,19 +548,51 @@ class environmentClass ():
                         termination_settings= terminationSettings,
                         integrator_settings= integratorSettings,
                         output_variables= dependentVariables,
-                    ) 
+                    )
 
-                    propagatorSettings.append( singleArcPropagatorSetting )
+                propagatorSettings.append( singleArcPropagatorSetting )
 
-                self.perArcPropSettings = propagatorSettings
+            self.perArcPropSettings = propagatorSettings
 
-                self.arcPropagationSettings = propagation_setup.propagator.multi_arc(
-                    single_arc_settings= propagatorSettings,
-                    transfer_state_to_next_arc= True
+            self.arcPropagationSettings = propagation_setup.propagator.multi_arc(
+                single_arc_settings= propagatorSettings,
+                transfer_state_to_next_arc= False
+            )
+        """ else:
+            # Settings per arc. Now transfer state to next arc during propagation. 
+            for arc in range(self.arcNumber):
+
+                # Create termination settings.
+                terminationSettings = propagation_setup.propagator.time_termination(
+                    self.arcEpochs[ arc + 1 ] 
                 )
- 
-            if keepEnvironment:
-                self.arcPropagationSettings.processing_settings.set_integrated_result = True
+
+                # Arc initial time. 
+                arcInitialEpoch = self.arcEpochs[ arc ]
+
+                # Create propagation settings. 
+                singleArcPropagatorSetting = propagation_setup.propagator.translational(
+                    central_bodies= centralBodies,
+                    acceleration_models= acccelerationModels,
+                    bodies_to_integrate= bodiesToPropagate,
+                    initial_states= self.spacecraftInitialStates,
+                    initial_time= arcInitialEpoch,
+                    termination_settings= terminationSettings,
+                    integrator_settings= integratorSettings,
+                    output_variables= dependentVariables,
+                ) 
+
+                propagatorSettings.append( singleArcPropagatorSetting )
+
+            self.perArcPropSettings = propagatorSettings
+
+            self.arcPropagationSettings = propagation_setup.propagator.multi_arc(
+                single_arc_settings= propagatorSettings,
+                transfer_state_to_next_arc= True
+            ) """
+
+        if keepEnvironment:
+            self.arcPropagationSettings.processing_settings.set_integrated_result = True
 
     # Dynamics propagator. 
     def propagate_global( self ):

@@ -24,7 +24,6 @@ class moonEnvironment ( environmentClass ):
         # NOTE: This defines the cartesian state with default Moon mu if default
         # harmonics are used. 
         self.make_environment_bodies( bodies = ["Moon", "Earth"] )
-        self.make_spacecraft_initial_states( )
     
         match self.level:
             case 1: 
