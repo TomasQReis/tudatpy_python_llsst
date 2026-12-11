@@ -49,6 +49,72 @@ def get_arc_bounds( arcDir: str ):
     return np.loadtxt( fname= arcDir + ARCBOUNDS )
 
 
+def est_harms_filename( iteration: int ):
+    return ESTHARMONICS + f'{iteration:03d}.csv'
+
+
+def get_coefficient_index ( degree: int ):
+    """For a tudat-concatenated harmonics coefficient list, returns the index
+    of the passed degree harmonics coefficient, including all orders. NOTE: Assumes
+    an order-up-to-degree coefficient list. (I.e maxDegree = maxOrder).
+
+    Args:
+    - degree (int): Degree of desired harmonic coefficients. """
+    # Coefficient max indices. 
+    cosIdx = int( ( (degree - 1) * (degree + 4) ) / 2 )
+    sinIdx = int( ( degree**2 + degree - 2) / 2 )
+
+    return cosIdx, sinIdx
+
+
+# NOTE: Partially AI MADE
+def log_arcwise_estimate( 
+    filePath: str, 
+    iteration: int, 
+    arcParameters: np.ndarray,
+    fmt: str = "%26.17e" 
+    ) -> None:
+    """Appends one iteration's arc-wise estimate as a single row.
+
+    The first call creates the file with a header giving the array shape.
+    Each row: iteration number, then the arc states flattened row by row
+    (arc 1 states, arc 2 states, ...).
+
+    Args:
+        filePath (str): Path of the parameters file.
+        iteration (int): Estimation iteration number.
+        arcStates (np.ndarray): Estimated arcwise parameters.
+        fmt (str): Format of parameter values. Defaults to "%26.17e" (exact float64).
+    """
+    arcParams = np.asarray( arcParameters, dtype= float )
+    newFile = not Path( filePath ).exists()
+
+    with open( filePath, "a" ) as file:
+        if newFile:
+            file.write( f"# shape: { np.size( arcParameters ) } \n" )
+            file.write( "# Iterations per row of arc parameters: \n" )
+        row = np.concatenate( ( [ iteration ], arcParameters ) )
+        np.savetxt( file, [ row ], fmt= [ "%5d" ] + [ fmt ] * arcParams.size, delimiter= "," )
+
+# NOTE: AI MADE
+def load_last_arcwise_estimate( arcDir: str ) -> NDArray:
+
+    """Reads the last row of an arc-wise parameters file: the latest estimate.
+
+    Args:
+        filePath (str): Path of the parameters file.
+
+    Returns:
+        tuple[int, np.ndarray]: Iteration number and arc states,
+            shape (number of arcs, state columns).
+    """
+    data = np.loadtxt( 
+        arcDir + ARCPARAMSFILE, delimiter= ",", comments= "#", ndmin= 2 )
+    lastRow = data[ -1 ]
+
+    return lastRow[ 1: ] #TODO: Generalize to not only state arc params. 
+
+
 def arc_sweep_check( runDir: str, startArc: int, endArc: int ):
 
     if endArc < 0: raise ValueError(
@@ -81,7 +147,7 @@ class multiArcEstimator( ):
 
         self.inputData = inputData
         self.runDir = runDir
-
+        
         self.parse_input()
 
         spice.load_standard_kernels()
@@ -198,7 +264,8 @@ class multiArcEstimator( ):
         self, 
         envProperties: dict, 
         envType: str,
-        arcDir: str | None = None ) -> environmentClass:
+        arcDir: str | None = None,
+        iteration: int= 0 ) -> environmentClass:
         """Creates an environment for the central body from the input properties.
 
         Sets self.endEpoch to start_epoch + total_len, then builds the
@@ -224,11 +291,6 @@ class multiArcEstimator( ):
         self.make_spacecraft()
         self.make_ground_stations()
 
-        # End epoch.
-        endEpoch = self.estimationProperties[ 'start_epoch' ] + date_to_seconds(
-            date= self.estimationProperties[ 'total_len' ]
-        )
-
         match envType:
             case 'global': 
                 arcLength = envProperties[ 'arc_len' ]
@@ -237,11 +299,16 @@ class multiArcEstimator( ):
                             date= self.estimationProperties[ 'total_len' ]
                         )
                 keepEnv = True
+                customHarmonicsFile = envProperties[ 'custom_file' ]
             case 'arc': 
                 assert arcDir is not None
                 arcLength   = 0.0
                 startEpoch, endEpoch = get_arc_bounds( arcDir= arcDir )
-                keepEnv = False
+                keepEnv = False,
+                # Uses previous iteration's estimate. 000 is reference. 
+                customHarmonicsFile = \
+                    self.runDir + ITERATIONHISTORY + est_harms_filename( 
+                        iteration - 1 ) 
             case _:
                 raise ValueError(
                     f'envType not recognized. Must be "global" or "arc". Got: {envType}'
@@ -262,7 +329,7 @@ class multiArcEstimator( ):
                     groundStations= self.gsList,
 
                     customHarmonicsBool= envProperties[ 'custom_flag' ],
-                    customHarmonicsFile= envProperties[ 'custom_file' ],
+                    customHarmonicsFile= customHarmonicsFile,
 
                     skipArcCheck= True
                 )
@@ -482,7 +549,7 @@ class multiArcEstimator( ):
 
 
     # TODO: Will need to be altered if apriori info is considered.
-    #
+    ### CHECKED (Right size and behaves as expected)
     def make_global_equation( 
         self,
         globalParamNum: int,
@@ -538,14 +605,107 @@ class multiArcEstimator( ):
 
             # Create single arc estimator.
             arcEstimator = singleArcEstimator( 
-                inputData= self.inputData, arcDir= arcDir )
+                inputData= self.inputData, 
+                arcDir= arcDir,
+                runDir= self.runDir )
 
             # Run estimation.
-            arcEstimator.run_arc_estimate()
+            arcEstimator.run_arc_estimate( self.iteration )
 
 
 
-    def run_global_estimate( 
+    def load_estimated_harmonics( 
+        self, 
+        iteration: int= 1,
+        startingIteration: bool= False, 
+        ) -> harmonicsClass :
+        ''' Loads the estimated gravity field harmonics for a given iteration.
+
+        If startingIteration is True, the reference harmonics are loaded
+        from the reference environment's 'custom_file'. They are also saved
+        to the iteration history folder (ITERATIONHISTORY) as the iteration 0
+        estimate (ESTHARMONICS + '000.csv'), so later iterations have a
+        starting point. The folder is created if needed. In this case
+        'iteration' is ignored.
+
+        Otherwise, the harmonics are read from the iteration history file
+        for the given iteration (e.g. iteration= 3 ->
+        ESTHARMONICS + '003.csv').
+
+        Args:
+            iteration (int): Iteration number of the estimate to load. Only
+                used if startingIteration is False. Defaults to 1.
+            startingIteration (bool): If True, loads the reference harmonics
+                and saves them as the iteration 0 estimate. Defaults to False.
+
+        Returns:
+            harmonicsClass: The estimated harmonics for that iteration.
+        '''
+
+        # Load reference harmonics if reference does not exist.
+        if startingIteration:
+            estHarms = harmonicsClass.from_file( 
+                self.envRefProperties[ 'custom_file' ] )
+            # Truncate to desired degree.
+            estHarms.truncate( self.estimationProperties[ 'est_degree' ])
+            # Make folder if it doesn't exist. 
+            Path( self.runDir + ITERATIONHISTORY ).mkdir( 
+                parents= True, exist_ok= True )
+            estHarms.save_coefficients(
+                fileDir= self.runDir + ITERATIONHISTORY + est_harms_filename( 0 )
+            )
+        else: 
+            estHarms = harmonicsClass.from_file( 
+                self.runDir + ITERATIONHISTORY + est_harms_filename( iteration ) )
+
+        return estHarms
+
+
+    ### Methods for applying corrections to global parameters. 
+    def apply_static_harmonics_correction( 
+        self,
+        deltaGlobalParams: NDArray,
+        **kwargs ) -> None:
+
+        # Total number of harmonic terrms
+        totalHarmsTerms =  sum(
+            get_coefficient_index( self.estimationProperties[ 'est_degree' ] )
+        )
+        deltaHarmsArr = deltaGlobalParams[ :totalHarmsTerms ] 
+        # Load previously estimated harmonics. 
+        estHarms = self.load_estimated_harmonics( 
+            self.iteration - 1 )
+        estHarmsArr = estHarms.get_coeffs_flat()
+        # Add correction. 
+        estHarmsNewArr = estHarmsArr + deltaHarmsArr 
+
+        # Create new estimated harmonics. 
+        estHarmsNew = harmonicsClass.from_flat_arr(
+            flatArr= estHarmsNewArr,
+            degree= estHarms.harmonicsDegree,
+            gravityParameter= estHarms.gravityParameter,
+            referenceRadius= estHarms.referenceRadius  
+        )
+
+        # Save.
+        estHarmsNew.save_coefficients(
+            fileDir= self.runDir + ITERATIONHISTORY,
+            fileName= est_harms_filename( self.iteration )
+        )
+
+    def apply_global_correction( 
+        self, 
+        deltaGlobalParams: NDArray,
+        **kwargs
+        ) -> None: 
+
+        # NOTE: If additional parameters are added make sure to add them here.
+        self.apply_static_harmonics_correction(
+            deltaGlobalParams= deltaGlobalParams,
+            **kwargs
+        )
+        
+    def run_global_correction( 
         self,
         startArc: int= 0,
         endArc: int | None= None,
@@ -580,24 +740,99 @@ class multiArcEstimator( ):
         deltaG = np.linalg.solve( nG, rightG )
         covarG = np.linalg.inv( nG )        # Cholesky not applied here. 
 
-        # Load current estimated field. 
-        print( deltaG )
-        
+        return deltaG, covarG
+
+    def apply_arcwise_correction( 
+        self, 
+        deltaG: NDArray,
+        startArc: int= 0,
+        endArc: int | None= None
+        ):
+
+        if not endArc: 
+            endArc = get_highest_folder( 
+                path= self.runDir, prefix= ARCPREFIX )
+            arc_sweep_check( 
+                runDir= self.runDir, startArc= startArc, endArc= endArc )
+        else: 
+            arc_sweep_check( 
+                runDir= self.runDir, startArc= startArc, endArc= endArc )
+
+        for arc in range( startArc, endArc + 1):
+            arcDir = make_folder( 
+                path= self.runDir, prefix= ARCPREFIX, number= arc 
+            )
+            # Load arc split normal equations.
+            arcEqs = np.load( file= arcDir + ARCNORMALEQS )
+            # Specific elements. 
+            nLL = arcEqs[ 'nLL' ]
+            rightL = arcEqs[ 'rightL' ]
+            nLG = arcEqs[ 'nLG' ]
+
+            # Auxiliary block
+            aBlock = rightL - nLG @ deltaG
+            # Cholesky for inverse.
+            nLLDec = cho_factor( nLL )
+            # Solve for arc correction.
+            deltaArc = cho_solve( nLLDec, aBlock )
+
+            paramsArc = load_last_arcwise_estimate( arcDir= arcDir )
+            newParams = paramsArc + deltaArc
+
+            log_arcwise_estimate( 
+                filePath= arcDir + ARCPARAMSFILE,
+                iteration= self.iteration,
+                arcParameters= newParams 
+                )
+
+
+
+    def run_multiarc_estimation( 
+        self,
+        maxIters: int= 2,
+        maxItersNoChange: int= 3,
+        minResidual: float= 0.0,
+        ): 
+        # Assumes existing reality and observation simulations. 
+        stopFlag = False
+
+        # Save reference harmonics as 0th estimate. 
+        self.load_estimated_harmonics( startingIteration= True )
+        self.iteration = 1
+
+        while self.iteration <= maxIters and not stopFlag:
+
+            # Multiprocessing here for each arc's individual estimates!!! 
+            # For now left as single process. 
+            self.run_per_arc_estimates()
+            deltaG, covarG = self.run_global_correction()
+            
+            # Apply corrections.
+            self.apply_global_correction( deltaGlobalParams= deltaG )
+            self.apply_arcwise_correction( deltaG= deltaG )
+            
+
+            self.iteration += 1
+
+
+
 
         
 
+# =============================================================================
 
-    
-class singleArcEstimator ( multiArcEstimator ):
+class singleArcEstimator ( multiArcEstimator ): # =============================
 
     def __init__(
         self, 
         inputData: yamlInput, 
-        arcDir: str
+        arcDir: str,
+        runDir: str,
         ) -> None:
 
         self.inputData = inputData
         self.arcDir = arcDir
+        self.runDir = runDir
 
         self.parse_input()
 
@@ -641,13 +876,15 @@ class singleArcEstimator ( multiArcEstimator ):
     ### CHECKED 
     def make_arc_environment( 
         self, 
-        initialState: NDArray 
+        initialState: NDArray,
+        iteration: int
         ): 
         # Make arc-wise reference environment. 
         self.envRef = self.make_environment( 
             envProperties= self.envRefProperties,
             envType= 'arc',
-            arcDir= self.arcDir
+            arcDir= self.arcDir,
+            iteration= iteration
         )
 
         # Make reference environment propagation settings. 
@@ -752,18 +989,54 @@ class singleArcEstimator ( multiArcEstimator ):
             estimation_input= estimatorInput
         )
 
-        return estimationOutput, arcParameters
+        return estimationOutput
 
     def run_arc_estimate( 
         self,
-        save: bool= True ):
+        iteration: int,
+        save: bool= True,
+        ):
+        ''' Runs the local (arc-wise) estimation for this arc and builds the
+        arc's split and reduced normal equations for the global solve.
 
-        # Path for initial state best estimate. 
-        self.statePath = self.arcDir + ESTIMATEARCSTATE
+        Steps:
+            1. Takes the arc initial state from the last logged estimate
+               (ARCPARAMSFILE). If that file does not exist, uses the real
+               initial state plus the 'state_offset' from the estimation
+               properties.
+            2. Builds the reference environment for this arc and iteration,
+               then estimates the arc's initial states.
+            3. Logs the converged initial states to ARCPARAMSFILE.
+            4. Builds the normal equations (local + global parameters) around
+               the converged initial states.
+            5. Splits and reduces the normal equations.
+
+        As a consequence of calling this function, the following files are
+        written to the arc directory (self.arcDir):
+            - ARCPARAMSFILE: a row with the converged arc parameters is
+              appended for this iteration.
+            - ARCNORMALEQS: the split normal equations (nLL, nLG, rightL)
+              and the reduced normal equations (nRed, rightRed) for this arc.
+              This file is overwritten on every call.
+            - ESTIMATEARCOUT: the local estimation output (only if save is
+              True).
+
+        Args:
+            iteration (int): Current global iteration. The reference
+                environment uses the harmonics estimated in the previous
+                iteration (iteration - 1). Also used as the row label in
+                ARCPARAMSFILE.
+            save (bool): If True, saves the local estimation output to
+                ESTIMATEARCOUT. Defaults to True. Does not affect the saving
+                of ARCPARAMSFILE or ARCNORMALEQS.
+        '''
+
+        # Path for initial state best estimate.
+        arcParametersPath = self.arcDir + ARCPARAMSFILE
 
         # Imports initial state if a better estimate does not exist. 
-        if Path( self.statePath ).is_file():
-            arcState = np.loadtxt( self.statePath )
+        if Path( arcParametersPath ).is_file():
+            arcState = load_last_arcwise_estimate( arcDir= self.arcDir )
         else:
             arcState = self.get_arc_offset_initial_state(
                 stateOffset= self.estimationProperties['state_offset']
@@ -771,24 +1044,26 @@ class singleArcEstimator ( multiArcEstimator ):
         
         # Reference environment. 
         self.make_arc_environment( 
-            initialState= arcState
+            initialState= arcState,
+            iteration= iteration,
         )
 
         # Run estimation.
-        estimationOutput, arcParameters = self.estimate_arc_state()
+        estimationOutput = self.estimate_arc_state()
 
         # Number of arc parameters. 
         arcParameterNum = int( np.size( estimationOutput.final_parameters ) )
 
-        # Updates arc initial state. 
-        np.savetxt( self.arcDir + ESTIMATEARCSTATE, 
-            estimationOutput.final_parameters, fmt= "%26.17e" 
-        )
+        # Updates arc parameters. 
+        log_arcwise_estimate( 
+            filePath= self.arcDir + ARCPARAMSFILE, iteration= iteration,
+            arcParameters= estimationOutput.final_parameters )
 
         if save: estimationOutput.save_to_binary( self.arcDir + ESTIMATEARCOUT ) # type: ignore
 
         nMatx, rightSide = self.get_arc_normal_eqs( 
-            estimationOutput.final_parameters )
+            arcState= estimationOutput.final_parameters,
+            iteration= iteration )
 
         self.get_arc_reduced_eqs( 
             localIdx= arcParameterNum, nMatx= nMatx, rightSide= rightSide )
@@ -798,11 +1073,15 @@ class singleArcEstimator ( multiArcEstimator ):
     # TODO: Will need to be altered if apriori info is considered. 
     def get_arc_normal_eqs( 
         self,
-        arcState: NDArray
+        arcState: NDArray,
+        iteration: int
         ) -> tuple[ NDArray, NDArray ]:
 
         # Update reference environment with converged arc parameters.
-        self.make_arc_environment( initialState= arcState )
+        self.make_arc_environment( 
+            initialState= arcState,
+            iteration= iteration 
+        )
 
         # Get arc-global parameter set. 
         arcGlobalParameterSet, _ = self.make_global_parameters(
@@ -869,9 +1148,10 @@ class singleArcEstimator ( multiArcEstimator ):
 
 
 
+    
 
-
-
+    
+    
 
 
 
