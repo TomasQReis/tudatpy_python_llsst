@@ -1,5 +1,6 @@
 ### Library imports.
 from pathlib import Path
+import re
 
 ### Constant filenames.
 REALARC = 'arc_prop_results'
@@ -11,7 +12,7 @@ OBSGLOBAL = 'global_obs'
 ARCBOUNDS = 'arc_limits.csv'
 
 ESTIMATEARCOUT = 'arc_estimate_out'
-ESTIMATEARCSTATE = 'arc_estimate_state.csv'
+ESTIMATEARCSTATE = 'arc_params_estimate.csv'
 
 ARCNORMALEQS        = 'arc_normal_eqs.npz'
 
@@ -19,7 +20,8 @@ ARCNORMALEQS        = 'arc_normal_eqs.npz'
 ARCPREFIX = 'arc_'
 
 def make_folder( path:str, prefix: str, number: int ):
-        '''Makes folder with input prefix and number in indicated path. 
+        '''Makes folder with input prefix and number in indicated path.
+        If it already exists it only outputs the path. 
         Outputs path to folder.
         
         Args:
@@ -36,3 +38,27 @@ def make_folder( path:str, prefix: str, number: int ):
         Path( outPath ).mkdir( parents= True, exist_ok= True )
 
         return outPath
+
+
+
+def get_highest_folder( 
+    path: str,
+    prefix: str
+) -> int: 
+    '''Gets highest number N of folders named as 'prefixINT' in given path.
+    
+    Args:
+        path (str): String with path where folders are stored.
+        prefix (str): String with prefix of numbered folders. '''
+
+    # Defines checking only for directories matching "prefixInt".
+    pattern = re.compile( rf"{re.escape( prefix )}(\d+)" )
+
+    # Obtains all the numbered values from the directories. 
+    numberedFiles = [
+        int( match.group( 1 ) )
+        for path in Path( path ).iterdir()
+        if path.is_dir() and ( match := pattern.fullmatch( path.name ) )
+    ]
+    # Returns highest. 
+    return max(  numberedFiles, default= 0  )

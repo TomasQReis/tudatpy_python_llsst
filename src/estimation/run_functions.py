@@ -6,7 +6,6 @@
 ### Library imports
 import multiprocessing as mp
 import numpy as np
-import re
 import time
 import traceback
 import concurrent.futures as futures
@@ -141,7 +140,7 @@ class setClass ():
 
         # Set number to forced. Otherwise reads highest.
         if self.setNumForced : self.setNum = self.setNumForced
-        else: self.setNum = self.get_highest_folder( 
+        else: self.setNum = get_highest_folder( 
             path= self.dayDir, prefix= SETPREFIX )
 
         # Make set folder.
@@ -158,29 +157,6 @@ class setClass ():
         # Creates directory for current day if not existing.
         self.dayDir = self.resultsPath + date.today().strftime( "%Y%m%d" ) + "/"
         Path( self.dayDir ).mkdir( parents= True, exist_ok= True ) 
-
-    def get_highest_folder( 
-        self,
-        path: str,
-        prefix: str
-    ) -> int: 
-        '''Gets highest number N of folders named as 'prefixINT' in given path.
-        
-        Args:
-            path (str): String with path where folders are stored.
-            prefix (str): String with prefix of numbered folders. '''
-
-        # Defines checking only for directories matching "prefixInt".
-        pattern = re.compile( rf"{re.escape( prefix )}(\d+)" )
-    
-        # Obtains all the numbered values from the directories. 
-        numberedFiles = [
-            int( match.group( 1 ) )
-            for path in Path( path ).iterdir()
-            if path.is_dir() and ( match := pattern.fullmatch( path.name ) )
-        ]
-        # Returns highest. 
-        return max(  numberedFiles, default= 0  )
 
     ### Get input data. 
     def get_input( self ): 
