@@ -1,6 +1,8 @@
 ### Library imports.
 from pathlib import Path
+from datetime import date
 import re
+
 
 ### Constant filenames.
 # Arc-specific
@@ -17,12 +19,18 @@ OBSGLOBAL           = 'global_obs'
 REFHARMONICS        = 'reference_harmonics.csv'
 ESTHARMONICS        = 'estimated_harmonics_iteration_'
 
+
 # Log files
 MEMORYLOG           = 'memory_log.txt'
 
 ### Constant directory prefixes. 
-ARCPREFIX = 'arc_'
-ITERATIONHISTORY = 'iters_log/'
+MULTIARCRUN         = 'multiarc_'
+ARCPREFIX           = 'arc_'
+ITERATIONHISTORY    = 'iters_log/'
+SETPREFIX           = "set_"
+SETINFO             = 'outcomes.txt'
+RUNINFO             = 'run_info.txt'
+RUNPREFIX           = 'run_'
 
 def make_folder( path:str, prefix: str, number: int ):
         '''Makes folder with input prefix and number in indicated path.
@@ -43,6 +51,18 @@ def make_folder( path:str, prefix: str, number: int ):
         Path( outPath ).mkdir( parents= True, exist_ok= True )
 
         return outPath
+
+
+def make_day_folder( path: str ):
+    '''Creates a folder for the current date if one does not exist.'''
+
+    # Creates directory for current day if not existing.
+    dayPath = path + date.today().strftime( "%Y%m%d" ) + "/"
+    Path( dayPath ).mkdir( parents= True, exist_ok= True ) 
+
+    return dayPath
+
+
 
 def get_highest_folder( 
     path: str,

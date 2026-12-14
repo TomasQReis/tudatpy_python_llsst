@@ -13,9 +13,7 @@ from src.bodies.ground_stations import grazStation
 
 from src.estimation.estimator_class import estimatorClass
 from src.estimation.run_functions import *
-""" from src.estimation.run_setups.zero_noise import \
-    estimator, simDurationList, observationsList, observationsDict, stateOffset, \
-    environmentReality """
+from src.estimation.multiarc import *
 
 from src.estimation.analysis import *
 
@@ -48,43 +46,63 @@ if __name__ == "__main__":
     currentSet.run_set() """
 
 
-    # TESTING
-
-    from src.estimation.multiarc import *
-
-    inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
-    runPath = make_folder( path= 'results/20261211/', prefix= 'multiarcTest_', number= 3 )
-    estimator = multiArcEstimator(
-        inputData= inputData,
-        runDir= runPath,
+    # Create day path. 
+    dayPath = make_day_folder( path= 'results/' )
+    # Create new set path. 
+    setPath = make_folder( 
+        path= dayPath,
+        prefix= SETPREFIX,
+        number= get_highest_folder(
+            path= dayPath,
+            prefix= SETPREFIX
+        ) 
     )
 
+    # Read input file. 
+    inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
+
+    # Run multiarc estimate. 
+    estimator = multiArcEstimator(
+        inputData= inputData,
+        setDir= setPath
+    )
 
     estimator.simulate_reality()
     estimator.simulate_observations()
     
-    estimator.run_multiarc_estimation( maxIters= 3 ) 
+    estimator.run_multiarc_estimation( 
+        maxIters= 3 )
 
 
-    """ realHarms = harmonicsClass.from_file( 
-        'results/20261211/multiarcTest_001/real_harmonics.csv' )
-    refHarms = harmonicsClass.from_file( LP150Q )
-    estimatedHarms = harmonicsClass.from_file( 
-        'results/20261211/multiarcTest_001/iters_log/estimated_harmonics_iteration_003.csv' )
+
+
+    runDir = 'results/20261214/set_000/multiarc_001/'
+    realFile = GGRX420L
+
+    realHarms = harmonicsClass.from_file( realFile )
+    realHarmsPysh = pyshtoolsClass.from_harmonicsClass( realHarms )
+    realHarmsPysh.plot_gravity_anomaly( title= 'Real Harmonics',
+        show= True )
+
+    """ estimatedFile = 'results/20261214/set_000/multiarc_001/iters_log/estimated_harmonics_iteration_003.csv'
+    referenceFile = 'results/20261214/set_000/multiarc_001/iters_log/estimated_harmonics_iteration_000.csv'
+
+    realHarms = harmonicsClass.from_file( realFile )
+    refHarms = harmonicsClass.from_file( referenceFile )
+    estimatedHarms = harmonicsClass.from_file( estimatedFile )
 
     deltaStart = realHarms.from_difference( refHarms )
     deltaFinal = realHarms.from_difference( estimatedHarms )
 
     estimatedPish = pyshtoolsClass.from_harmonicsClass( estimatedHarms )
-    
     deltaStartPsh = pyshtoolsClass.from_harmonicsClass( deltaStart )
-    runDir = 'results/20261211/multiarcTest_001/'
+    deltaFinalPsh = pyshtoolsClass.from_harmonicsClass( deltaFinal )
+
 
     estimatedPish.plot_gravity_anomaly( title= 'Estimated Anomaly', save= True,
-                                            fileDir= runDir,fileName= 'estimated_anomaly.png' )
+                                        fileDir= runDir,fileName= 'estimated_anomaly.png' )
     deltaStartPsh.plot_gravity_anomaly( title= 'Initial Anomaly Error', save= True,
                                         fileDir= runDir,fileName= 'initial_anomaly.png' )
-    deltaFinalPsh = pyshtoolsClass.from_harmonicsClass( deltaFinal )
     deltaFinalPsh.plot_gravity_anomaly( title= 'Final Anomaly Error', save= True,
                                         fileDir= runDir, fileName= 'estimated_error_anomaly.png') """
 

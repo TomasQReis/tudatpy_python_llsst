@@ -15,12 +15,12 @@ est_properties:
   max_iters: 5              # :int
   max_resid: 0.0            # :float
   state_offset:             # Initial state offset. 
-  - 10.0    
-  - 10.0 
-  - 10.0 
-  - 0.1 
-  - 0.1 
-  - 0.1
+  - 0.0    
+  - 0.0 
+  - 0.0 
+  - 0.0
+  - 0.0 
+  - 0.0
   apriori_cov: 1
 
 
@@ -33,7 +33,7 @@ est_properties:
     start_minute: 0         # Minute
     start_second: 0         # Second
   total_len: 
-    total_days: 24           # Days
+    total_days: 2           # Days
     total_hours: 0          # Hours
     total_minutes: 0        # Minutes
 
@@ -44,7 +44,7 @@ env_properties:
   # == REALITY ==
   real_env:
     step: 10.0              # :float
-    arc_len: 172800.0            # :float
+    arc_len: 86400.0            # :float
 
     level: 3                # :int
     degree: 20               # :int
@@ -61,7 +61,7 @@ env_properties:
     level: 3                # :int
     degree: 20               # :int
     custom_flag: 1          # :int (0,1)
-    custom_file: models/gravity/lp150q_formatted.csv         # :str (local path)
+    custom_file: models/gravity/gggrx_420l_formatted.csv         # :str (local path)
 
     orientation: J2000      # :str
 
