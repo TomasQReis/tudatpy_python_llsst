@@ -130,7 +130,7 @@ class setClass ():
         self.peakMemUsage = []
 
         # Makes day folder on class creation if it does not exist. 
-        self.make_day_folder()
+        self.dayDir = make_day_folder( path= resultsPath )
 
         # Set number to forced. Otherwise reads highest.
         if self.setNumForced : self.setNum = self.setNumForced
@@ -145,12 +145,6 @@ class setClass ():
         self.get_input()
 
     ### Folder methods. 
-    def make_day_folder( self ):
-        '''Creates a folder for the current date if one does not exist.'''
-
-        # Creates directory for current day if not existing.
-        self.dayDir = self.resultsPath + date.today().strftime( "%Y%m%d" ) + "/"
-        Path( self.dayDir ).mkdir( parents= True, exist_ok= True ) 
 
     ### Get input data. 
     def get_input( self ): 

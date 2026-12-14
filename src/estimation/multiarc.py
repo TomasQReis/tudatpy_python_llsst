@@ -163,7 +163,8 @@ class multiArcEstimator( ):
     def __init__(
         self, 
         inputData: yamlInput,
-        runDir: str,               
+        setDir: str,
+        runDir: str | None= None,               
     ) -> None: 
 
         self.inputData = inputData
@@ -172,6 +173,18 @@ class multiArcEstimator( ):
         self.parse_input()
 
         spice.load_standard_kernels()
+
+        if not self.runDir:
+            self.runDir = make_folder(
+                path= setDir,
+                prefix= MULTIARCRUN,
+                number= get_highest_folder(
+                    path= setDir,
+                    prefix= MULTIARCRUN
+                ) + 1
+            )
+        else: 
+            assert isinstance( self.runDir, str )
     
     ### CHECKED
     def parse_input( self ):
@@ -775,11 +788,8 @@ class multiArcEstimator( ):
         if not endArc: 
             endArc = get_highest_folder( 
                 path= self.runDir, prefix= ARCPREFIX )
-            arc_sweep_check( 
-                runDir= self.runDir, startArc= startArc, endArc= endArc )
-        else: 
-            arc_sweep_check( 
-                runDir= self.runDir, startArc= startArc, endArc= endArc )
+        arc_sweep_check( 
+            runDir= self.runDir, startArc= startArc, endArc= endArc )
 
         # In case this is done outside the initial simulation.
         # Recreates real environment object. 
@@ -813,11 +823,8 @@ class multiArcEstimator( ):
         if not endArc: 
             endArc = get_highest_folder( 
                 path= self.runDir, prefix= ARCPREFIX )
-            arc_sweep_check( 
-                runDir= self.runDir, startArc= startArc, endArc= endArc )
-        else: 
-            arc_sweep_check( 
-                runDir= self.runDir, startArc= startArc, endArc= endArc )
+        arc_sweep_check( 
+            runDir= self.runDir, startArc= startArc, endArc= endArc )
 
         for arc in range( startArc, endArc + 1):
             arcDir = make_folder( 
@@ -847,6 +854,34 @@ class multiArcEstimator( ):
                 )
 
 
+    def get_arcwise_residuals( 
+        self,
+        startArc: int= 0,
+        endArc: int | None= None
+    ):
+        if not endArc: 
+            endArc = get_highest_folder( 
+                path= self.runDir, prefix= ARCPREFIX )
+        arc_sweep_check( 
+            runDir= self.runDir, startArc= startArc, endArc= endArc )
+        
+        currentRes = 0
+        
+        # Sweep arcs.
+        for arc in range( startArc, endArc + 1):
+            arcDir = make_folder( self.runDir, ARCPREFIX, arc )
+
+            # Load estimate output.
+            arcEstimationOut = EstimationOutput.load_from_binary( # type: ignore
+                path= arcDir + ESTIMATEARCOUT    
+            )
+
+            # Add residuals. 
+            assert isinstance( arcEstimationOut, EstimationOutput )
+            currentRes += sum( arcEstimationOut.final_residuals )
+
+        return currentRes 
+
     ### Main method. 
     def run_multiarc_estimation( 
         self,
@@ -854,6 +889,7 @@ class multiArcEstimator( ):
         maxItersNoChange: int= 3,
         minResidual: float= 0.0,
         ): 
+
         # Assumes existing reality and observation simulations. 
         stopFlag = False
         runLog = self.runDir + MEMORYLOG
@@ -866,12 +902,16 @@ class multiArcEstimator( ):
 
             # Per arc estimates. 
             self.run_per_arc_estimates()
-            print( 'Arcwise estimate complete.' )
+            print( '========== Arcwise estimate complete. ==========' )
+            # Note current residuals.
+            currentRes = self.get_arcwise_residuals()
+            print( f'Current residuals= {currentRes} ')
+
             deltaG, covarG = self.run_global_correction()
             log_memory( runLog, 'global corrections obtained', self.iteration )
             
             # Apply corrections.
-            print( 'Applying corrections.' )
+            print( '========== Applying corrections. ==========' )
             reset_peak_memory()
             self.apply_global_correction( deltaGlobalParams= deltaG )
             log_memory( runLog, 'global correction applied', self.iteration )
@@ -879,6 +919,9 @@ class multiArcEstimator( ):
             reset_peak_memory()
             self.apply_arcwise_correction( deltaG= deltaG )
             log_memory( runLog, 'arc-wise corrections applied', self.iteration )
+
+            
+
             
             self.iteration += 1
 
@@ -1143,6 +1186,7 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         self.get_arc_reduced_eqs( 
             localIdx= arcParameterNum, nMatx= nMatx, rightSide= rightSide )
         log_memory( memoryLog, 'reduced equations saved', iteration )
+
         
 
     ### CHECKED (Size is correct) 
