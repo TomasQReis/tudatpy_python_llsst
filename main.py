@@ -11,7 +11,6 @@ from src.bodies.roci_ab import *
 from src.bodies.grail_spacecraft import grailList
 from src.bodies.ground_stations import grazStation
 
-from src.estimation.estimator_class import estimatorClass
 from src.estimation.run_functions import *
 from src.estimation.multiarc import *
 
@@ -25,8 +24,6 @@ import numpy as np
 import os
 
 ### Tudat imports
-from tudatpy.estimation.observations import \
-    ObservationCollection
 from tudatpy.dynamics.propagation import SingleArcSimulationResults
 from tudatpy.estimation.estimation_analysis import EstimationOutput
 
@@ -37,14 +34,6 @@ resultsDir  = "results/"
 inputsDir   = 'inputs/'
 
 if __name__ == "__main__":
-
-    """ currentSet = setClass(
-        resultsPath= resultsDir,
-        inputPath= inputsDir + 'example_input.yaml'
-    )        
-
-    currentSet.run_set() """
-
 
     # Create day path. 
     dayPath = make_day_folder( path= 'results/' )
@@ -71,21 +60,16 @@ if __name__ == "__main__":
     estimator.simulate_observations()
     
     estimator.run_multiarc_estimation( 
-        maxIters= 3 )
+        maxIters= 5
+    )
 
 
-
-
-    runDir = 'results/20261214/set_000/multiarc_001/'
+    """ runDir = 'results/20261211/set_000/'
     realFile = GGRX420L
 
-    realHarms = harmonicsClass.from_file( realFile )
-    realHarmsPysh = pyshtoolsClass.from_harmonicsClass( realHarms )
-    realHarmsPysh.plot_gravity_anomaly( title= 'Real Harmonics',
-        show= True )
 
-    """ estimatedFile = 'results/20261214/set_000/multiarc_001/iters_log/estimated_harmonics_iteration_003.csv'
-    referenceFile = 'results/20261214/set_000/multiarc_001/iters_log/estimated_harmonics_iteration_000.csv'
+    estimatedFile = 'results/20261211/set_000/iters_log/estimated_harmonics_iteration_003.csv'
+    referenceFile = 'results/20261211/set_000/iters_log/estimated_harmonics_iteration_000.csv'
 
     realHarms = harmonicsClass.from_file( realFile )
     refHarms = harmonicsClass.from_file( referenceFile )
@@ -93,12 +77,13 @@ if __name__ == "__main__":
 
     deltaStart = realHarms.from_difference( refHarms )
     deltaFinal = realHarms.from_difference( estimatedHarms )
-
+    
+    #realPysh    = pyshtoolsClass.from_harmonicsClass( realHarms )
     estimatedPish = pyshtoolsClass.from_harmonicsClass( estimatedHarms )
     deltaStartPsh = pyshtoolsClass.from_harmonicsClass( deltaStart )
     deltaFinalPsh = pyshtoolsClass.from_harmonicsClass( deltaFinal )
 
-
+    #realPysh.plot_gravity_anomaly( title= '', show= True )
     estimatedPish.plot_gravity_anomaly( title= 'Estimated Anomaly', save= True,
                                         fileDir= runDir,fileName= 'estimated_anomaly.png' )
     deltaStartPsh.plot_gravity_anomaly( title= 'Initial Anomaly Error', save= True,
