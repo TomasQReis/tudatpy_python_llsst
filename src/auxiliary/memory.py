@@ -1,4 +1,5 @@
-### Memory logging helpers (Linux). Shared by run_functions and multiarc.
+### Memory logging helpers (Linux).
+# Library imports.
 from datetime import datetime
 from pathlib import Path
 
@@ -19,6 +20,7 @@ def read_memory_gb() -> tuple[ float, float ]:
                 values[ key[ :-1 ] ] = int( amount ) / 1e6
     return values[ 'VmRSS' ], values[ 'VmHWM' ]
 
+
 def reset_peak_memory() -> bool:
     """Resets this process's peak memory counter (VmHWM) to its current memory.
 
@@ -31,6 +33,7 @@ def reset_peak_memory() -> bool:
         return True
     except OSError:
         return False
+
 
 def log_memory( logPath: str, stage: str, iteration: int | None = None ) -> None:
     """Appends the current and peak memory of this process to a log file.

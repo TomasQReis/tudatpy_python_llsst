@@ -13,12 +13,13 @@ ARCBOUNDS           = 'arc_limits.csv'
 ESTIMATEARCOUT      = 'arc_estimate_out'
 ARCPARAMSFILE       = 'arc_params_estimate.csv'
 ARCNORMALEQS        = 'arc_normal_eqs.npz'
+ARCRESIDUALS        = 'arc_resids.csv'
 
 # Global
 OBSGLOBAL           = 'global_obs'
 REFHARMONICS        = 'reference_harmonics.csv'
 ESTHARMONICS        = 'estimated_harmonics_iteration_'
-
+GLOBALRESIDUALS     = 'global_resids.csv'
 
 # Log files
 MEMORYLOG           = 'memory_log.txt'

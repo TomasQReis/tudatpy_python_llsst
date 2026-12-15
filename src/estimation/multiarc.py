@@ -88,9 +88,8 @@ def get_coefficient_index ( degree: int ):
     sinIdx = int( ( degree**2 + degree - 2) / 2 )
 
     return cosIdx, sinIdx
-
 # NOTE: Partially AI MADE
-def log_arcwise_estimate( 
+def log_arcwise_parameters( 
     filePath: str, 
     iteration: int, 
     arcParameters: np.ndarray,
@@ -116,27 +115,76 @@ def log_arcwise_estimate(
             file.write( f"# shape: { np.size( arcParameters ) } \n" )
             file.write( "# Iterations per row of arc parameters: \n" )
         row = np.concatenate( ( [ iteration ], arcParameters ) )
-        np.savetxt( file, [ row ], fmt= [ "%5d" ] + [ fmt ] * arcParams.size, delimiter= "," )
+        np.savetxt( file, [ row ], fmt= [ "%5d" ] + [ fmt ] * arcParams.size, 
+                    delimiter= "," )
 
-# NOTE: AI MADE
-def load_last_arcwise_estimate( arcDir: str ) -> NDArray:
+def log_residuals_and_cost( 
+    filePath: str, 
+    iteration: int, 
+    estimateOutput: EstimationOutput | None= None,
+    estimateInput: EstimationInput | None= None,
+    fmt: str = "%26.17e",
+    resSumSqrd: float | None= None,
+    resNum: int | None = None,
+    cost: float | None= None
+    ) -> None:
 
-    """Reads the last row of an arc-wise parameters file: the latest estimate.
+    newFile = not Path( filePath ).exists()
+
+    # Residuals from current iteration. 
+    if not resSumSqrd: 
+        assert isinstance( estimateOutput, EstimationOutput )
+        residual    = estimateOutput.final_residuals
+        resNum      = np.size( residual )
+        resSumSqrd  = np.sum( residual ** 2 )
+        # Weight matrix. 
+    if not cost:
+        assert isinstance( estimateInput, EstimationInput )
+        weight      = estimateInput.weight_matrix_diagonal
+        # Cost function. 
+        cost = 0.5 * np.sum( weight * residual ** 2 )
+
+
+    columnFmts  = [ "%5d", "%10d", fmt, fmt ]
+    columnNames = [ "iter", "nRes", "sumResSq", "cost" ]
+    
+    with open( filePath, "a" ) as file:
+        # Writes header aligned with the columns.
+        if newFile:
+            # Column widths from the formats; first column loses one character to '#'.
+            widths = [ len( colFmt % 0 ) for colFmt in columnFmts ]
+            widths[ 0 ] -= 1
+            header = ",".join( name.rjust( width ) for name, width in zip( 
+                columnNames, widths ) )
+            file.write( "#" + header + "\n" )
+        # Creates concatenated saved row. 
+        row = [ iteration, resNum, resSumSqrd, cost ]
+        np.savetxt( file, [ row ], fmt= [ "%5d", "%10d", fmt , fmt ], 
+                    delimiter= "," )
+# NOTE: Partially AI MADE
+def load_last_arcwise_estimate( 
+    arcDir: str, 
+    fileName: str 
+    ) -> NDArray:
+
+    """Reads the last row of an arc's per-iteration results. 
 
     Args:
-        filePath (str): Path of the parameters file.
+        arcDir (str): Path of the arc's result file.
+        fileName (str): Name of the file of specific results. 
 
     Returns:
         tuple[int, np.ndarray]: Iteration number and arc states,
             shape (number of arcs, state columns).
     """
     data = np.loadtxt( 
-        arcDir + ARCPARAMSFILE, delimiter= ",", comments= "#", ndmin= 2 )
+        arcDir + fileName, delimiter= ",", comments= "#", ndmin= 2 )
     lastRow = data[ -1 ]
 
     return lastRow[ 1: ] #TODO: Generalize to not only state arc params. 
 
-def arc_sweep_check( runDir: str, startArc: int, endArc: int ):
+### Check functions. 
+def check_arc_sweep( runDir: str, startArc: int, endArc: int ):
 
     if endArc < 0: raise ValueError(
         f'End arc smaller than zero: got {endArc}'
@@ -156,9 +204,34 @@ def arc_sweep_check( runDir: str, startArc: int, endArc: int ):
                 path= runDir, prefix= ARCPREFIX ) }'
         )
 
+def check_convergence( 
+    maxItersNoChange: int,
+    itersNoChange: int,
+    minResidual: float,
+    currentResidual: float,
+    oldResidual: float,
+    ) -> tuple[ bool, int ]:
+
+    # True flag if residual below minimum.
+    if currentResidual <= minResidual: 
+        print( f'Residuals under limit: {currentResidual} < {minResidual}')
+        return True, itersNoChange
+    # Check for no residual improvement. 
+    if currentResidual >= oldResidual: 
+        # Returns true flag if above limit. 
+        if itersNoChange >= maxItersNoChange: 
+            print(f'Maximum iterations with no improvement reached.')
+            return True, itersNoChange
+        # Returns false and increases iterations with no change by one. 
+        else: return False, itersNoChange + 1
+    
+    return False, itersNoChange
 
 
-class multiArcEstimator( ):
+
+# =============================================================================
+
+class multiArcEstimator( ): # =================================================
 
     def __init__(
         self, 
@@ -168,13 +241,12 @@ class multiArcEstimator( ):
     ) -> None: 
 
         self.inputData = inputData
-        self.runDir = runDir
-        
+    
         self.parse_input()
 
         spice.load_standard_kernels()
 
-        if not self.runDir:
+        if not runDir:
             self.runDir = make_folder(
                 path= setDir,
                 prefix= MULTIARCRUN,
@@ -183,10 +255,9 @@ class multiArcEstimator( ):
                     prefix= MULTIARCRUN
                 ) + 1
             )
-        else: 
-            assert isinstance( self.runDir, str )
+        else: self.runDir = runDir
+        assert isinstance( self.runDir, str )
     
-    ### CHECKED
     def parse_input( self ):
 
         # Estimator properties.
@@ -383,7 +454,6 @@ class multiArcEstimator( ):
 
         return env
 
-    ### CHECKED
     def save_environment_harmonics( 
         self, 
         env: environmentClass, 
@@ -400,8 +470,6 @@ class multiArcEstimator( ):
             fileDir= runDir, fileName= nameMap
         )
 
-
-    ### CHECKED
     def simulate_reality( self, save: bool= True ):
         print( 'Simulating reality.')
         # Make reality environment and settings. 
@@ -417,8 +485,6 @@ class multiArcEstimator( ):
                 nameCsv= 'real_harmonics.csv', nameMap= 'real_harmonics_map.png' 
                 )
 
-
-    ### CHECKED 
     def make_observations( 
         self, 
         env: environmentClass 
@@ -527,8 +593,6 @@ class multiArcEstimator( ):
                 runDir= self.runDir, lightTimeMargin= self.obsMargin 
             )
 
-
-    ### CHECKED
     def make_arc_parameters( 
         self, 
         env: environmentClass
@@ -547,7 +611,6 @@ class multiArcEstimator( ):
 
         return arcParameterSet, arcParameters
 
-    ### CHECKED
     def make_global_parameters( 
         self, 
         env: environmentClass 
@@ -582,7 +645,6 @@ class multiArcEstimator( ):
         return arcGlobalParamSet, arcGlobalParameters
 
     # TODO: Will need to be altered if apriori info is considered.
-    ### CHECKED (Right size and behaves as expected)
     def make_global_equation( 
         self,
         globalParamNum: int,
@@ -611,7 +673,6 @@ class multiArcEstimator( ):
 
         return nG, rightG
 
-    ### CHECKED 
     def run_per_arc_estimates(
         self,
         endArc: int | None= None,
@@ -623,7 +684,7 @@ class multiArcEstimator( ):
         if endArc is None: 
             endArc = get_highest_folder( path= self.runDir, prefix= ARCPREFIX )
             
-        arc_sweep_check( 
+        check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
         arcs = range( startArc, endArc + 1 )
@@ -734,7 +795,7 @@ class multiArcEstimator( ):
         return estHarms
 
 
-    ### Methods for applying corrections to global parameters. 
+    ### CORRECTION METHODS.
     def apply_static_harmonics_correction( 
         self,
         deltaGlobalParams: NDArray,
@@ -778,7 +839,7 @@ class multiArcEstimator( ):
             **kwargs
         )
         
-    def run_global_correction( 
+    def get_global_correction( 
         self,
         startArc: int= 0,
         endArc: int | None= None,
@@ -788,7 +849,7 @@ class multiArcEstimator( ):
         if not endArc: 
             endArc = get_highest_folder( 
                 path= self.runDir, prefix= ARCPREFIX )
-        arc_sweep_check( 
+        check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
         # In case this is done outside the initial simulation.
@@ -823,7 +884,7 @@ class multiArcEstimator( ):
         if not endArc: 
             endArc = get_highest_folder( 
                 path= self.runDir, prefix= ARCPREFIX )
-        arc_sweep_check( 
+        check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
         for arc in range( startArc, endArc + 1):
@@ -844,16 +905,18 @@ class multiArcEstimator( ):
             # Solve for arc correction.
             deltaArc = cho_solve( nLLDec, aBlock )
 
-            paramsArc = load_last_arcwise_estimate( arcDir= arcDir )
+            paramsArc = load_last_arcwise_estimate( 
+                arcDir= arcDir, fileName=  ARCPARAMSFILE )
             newParams = paramsArc + deltaArc
 
-            log_arcwise_estimate( 
+            log_arcwise_parameters( 
                 filePath= arcDir + ARCPARAMSFILE,
                 iteration= self.iteration,
                 arcParameters= newParams 
                 )
 
 
+    ### CONVERGENCE METHODS 
     def get_arcwise_residuals( 
         self,
         startArc: int= 0,
@@ -862,25 +925,59 @@ class multiArcEstimator( ):
         if not endArc: 
             endArc = get_highest_folder( 
                 path= self.runDir, prefix= ARCPREFIX )
-        arc_sweep_check( 
+        check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
-        
+
+        # Zero initial vals. 
         currentRes = 0
+        resNum = 0
+        cost = 0
         
         # Sweep arcs.
         for arc in range( startArc, endArc + 1):
             arcDir = make_folder( self.runDir, ARCPREFIX, arc )
 
-            # Load estimate output.
-            arcEstimationOut = EstimationOutput.load_from_binary( # type: ignore
-                path= arcDir + ESTIMATEARCOUT    
-            )
+            # Load previous iteration residuals. 
+            lastResidData = load_last_arcwise_estimate( 
+                arcDir= arcDir, fileName= ARCRESIDUALS )
 
-            # Add residuals. 
-            assert isinstance( arcEstimationOut, EstimationOutput )
-            currentRes += sum( arcEstimationOut.final_residuals )
+            # Adds sum of squared residuals divided by residuals num.
+            currentRes += lastResidData[1] / lastResidData[0]
+            # Adds residual num.
+            resNum += lastResidData[0]
+            # Adds cost of each arc. 
+            cost += lastResidData[2]
 
-        return currentRes 
+        # Squares for residual rms.
+        resRms = np.sqrt( currentRes )
+
+        # Returns residuals rms and cost function. 
+        return resRms, resNum, cost 
+
+    def get_best_iteration( 
+        self,
+        path: str | None= None 
+        ) -> tuple[ int, NDArray ]: 
+
+        if not path: fName = self.runDir + GLOBALRESIDUALS
+        else: fName = path
+
+        # Read global residuals/cost file.
+        globalResults = np.loadtxt(
+            fname= fName,
+            delimiter= ','
+        )
+
+        minCost = min( globalResults [:,3] )
+        minCostIdx = np.where( globalResults[:,3] == minCost )
+
+        bestResults = globalResults[ minCostIdx, : ][0,0]
+        bestIter = int( globalResults[ minCostIdx, 0 ][0,0] )
+        
+
+        return bestIter, bestResults
+
+
 
     ### Main method. 
     def run_multiarc_estimation( 
@@ -889,6 +986,9 @@ class multiArcEstimator( ):
         maxItersNoChange: int= 3,
         minResidual: float= 0.0,
         ): 
+        # Initialized residual and iterations. 
+        oldRes = 1e12
+        itersNoChange= 0
 
         # Assumes existing reality and observation simulations. 
         stopFlag = False
@@ -900,18 +1000,35 @@ class multiArcEstimator( ):
 
         while self.iteration <= maxIters and not stopFlag:
 
+            print(f'========== ITERATION {self.iteration} OF {maxIters} ==========')
             # Per arc estimates. 
             self.run_per_arc_estimates()
-            print( '========== Arcwise estimate complete. ==========' )
+            print( '==> Arcwise estimate complete.' )
             # Note current residuals.
-            currentRes = self.get_arcwise_residuals()
-            print( f'Current residuals= {currentRes} ')
+            resCurrent, resNum, costCurrent = self.get_arcwise_residuals()
 
-            deltaG, covarG = self.run_global_correction()
+            # Check for convergence and log global residual and cost. 
+            stopFlag, itersNoChange = check_convergence(
+                maxItersNoChange= maxItersNoChange,
+                itersNoChange= itersNoChange,
+                minResidual= minResidual,
+                currentResidual= resCurrent,
+                oldResidual= oldRes
+             )
+            log_residuals_and_cost(
+                filePath= self.runDir + GLOBALRESIDUALS,
+                iteration= self.iteration,
+                resSumSqrd= resCurrent,
+                cost= costCurrent,
+                resNum= resNum 
+            )
+
+            # Apply global correction. 
+            deltaG, covarG = self.get_global_correction()
             log_memory( runLog, 'global corrections obtained', self.iteration )
             
             # Apply corrections.
-            print( '========== Applying corrections. ==========' )
+            print( '==> Applying corrections.' )
             reset_peak_memory()
             self.apply_global_correction( deltaGlobalParams= deltaG )
             log_memory( runLog, 'global correction applied', self.iteration )
@@ -921,12 +1038,14 @@ class multiArcEstimator( ):
             log_memory( runLog, 'arc-wise corrections applied', self.iteration )
 
             
-
             
+            print( f'Current residuals= {resCurrent} ')
+            print( f'Current cost function= {costCurrent} ')
+            oldRes = resCurrent 
             self.iteration += 1
 
-
-
+        bestIteration, bestResults = self.get_best_iteration()
+        print( f'Best iteration: {bestIteration} with residual rms: {bestResults[2]}')
 
         
 
@@ -1092,16 +1211,16 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         arcParameterSet, arcParameters = self.make_arc_parameters( self.envRef )
 
         # Make estimator and input.
-        estimator, estimatorInput = self.make_arc_estimator(
+        estimator, estimationInput = self.make_arc_estimator(
             parameterSet= arcParameterSet
         )
 
         # Run estimation. 
         estimationOutput = estimator.perform_estimation(
-            estimation_input= estimatorInput
+            estimation_input= estimationInput
         )
 
-        return estimationOutput
+        return estimationOutput, estimationInput
 
     def run_arc_estimate( 
         self,
@@ -1151,16 +1270,18 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
 
         # Imports initial state if a better estimate does not exist. 
         if Path( arcParametersPath ).is_file():
-            arcState = load_last_arcwise_estimate( arcDir= self.arcDir )
+            arcState = load_last_arcwise_estimate( 
+                arcDir= self.arcDir, fileName= ARCPARAMSFILE )
         else:
             arcState = self.get_arc_offset_initial_state(
                 stateOffset= self.estimationProperties['state_offset']
             )
             # TODO: Generalize for initial parameters. 
-            log_arcwise_estimate( 
+            log_arcwise_parameters( 
                 filePath= self.arcDir + ARCPARAMSFILE, iteration= 0,
                 arcParameters= arcState 
             )
+
         
         # Reference environment. 
         self.make_arc_environment( 
@@ -1170,13 +1291,20 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         log_memory( memoryLog, 'reference environment made', iteration )
 
         # Run estimation.
-        estimationOutput = self.estimate_arc_state()
+        estimationOutput, estimationInput = self.estimate_arc_state()
         log_memory( memoryLog, 'arc state estimated', iteration )
 
         # Number of arc parameters. 
         arcParameterNum = int( np.size( estimationOutput.final_parameters ) )
 
-        if save: estimationOutput.save_to_binary( self.arcDir + ESTIMATEARCOUT ) # type: ignore
+        if save: 
+            log_residuals_and_cost(
+                filePath= self.arcDir + ARCRESIDUALS,
+                iteration= iteration,
+                estimateOutput= estimationOutput,
+                estimateInput= estimationInput
+            )
+            
 
         nMatx, rightSide = self.get_arc_normal_eqs( 
             arcState= estimationOutput.final_parameters,
@@ -1188,7 +1316,6 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         log_memory( memoryLog, 'reduced equations saved', iteration )
 
         
-
     ### CHECKED (Size is correct) 
     # TODO: Will need to be altered if apriori info is considered. 
     def get_arc_normal_eqs( 
