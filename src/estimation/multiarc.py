@@ -43,6 +43,7 @@ import resource
 import multiprocessing as mp
 import concurrent.futures as futures
 import numpy as np
+import shutil
 from numpy.typing import NDArray
 from scipy.linalg import cho_factor, cho_solve
 
@@ -978,6 +979,67 @@ class multiArcEstimator( ): # =================================================
         return bestIter, bestResults
 
 
+    ### SAVE METHODS.
+    def save_global_covariance( 
+        self, 
+        iteration: int,
+        covMatx: NDArray,
+        saveSeparate: bool= True
+        ):
+        # Filepath
+        filePath = self.runDir + ITERATIONHISTORY + GLOBALCOV + f'{iteration:03d}'
+        # Empty data dict. 
+        data = dict()
+
+        # Number of harmonic parameters.
+        # NOTE: Needs to be altered if more global parameters are added. 
+        harmParamNum = sum( get_coefficient_index(
+            self.estimationProperties[ 'est_degree' ]
+        ) )
+
+        # Extract harmonic parameter covariance section. 
+        # NOTE: Needs to be altered if more global parameters are added. 
+        data[ KEYHARMCOV ] = covMatx[ :harmParamNum, :harmParamNum ]
+
+        if saveSeparate:
+            np.savez( file= filePath, **data )
+        else: np.savez( file= filePath, covMatx= covMatx )
+
+    def save_best_iteration(
+        self,
+        bestIter: int,
+        bestResults: NDArray,
+        saveCov: bool= True,
+        saveSeparate: bool= True
+    ) -> None:
+
+        # Copies harmonics of best iteration.
+        shutil.copy2(
+            src= self.runDir + ITERATIONHISTORY + ESTHARMONICS + f'{bestIter:03d}.csv',
+            dst= self.runDir + GLOBALBESTHARMS
+        )
+
+        # Copies covariance from best iteration. 
+        covBest = np.load(
+            self.runDir + ITERATIONHISTORY + GLOBALCOV + f'{bestIter:03d}.npz'
+        )
+
+        bestIterDict = dict()
+        
+        if saveCov:
+            if saveSeparate:    # Adds all separated covariance blocks. 
+                bestIterDict = { key:covBest[ key ] for key in covBest.files }
+            else:   # Or not
+                bestIterDict[ KEYBESTCOV ] = covBest 
+
+        # Adds harmonics and results.
+        bestIterDict[ KEYBESTRESULTS ] = bestResults
+
+        # Saves to npz. 
+        np.savez(
+            file= self.runDir + GLOBALBEST,
+            **bestIterDict
+        )
 
     ### Main method. 
     def run_multiarc_estimation( 
@@ -985,6 +1047,7 @@ class multiArcEstimator( ): # =================================================
         maxIters: int= 3,
         maxItersNoChange: int= 3,
         minResidual: float= 0.0,
+        saveSeparate: bool= True
         ): 
         # Initialized residual and iterations. 
         oldRes = 1e12
@@ -1026,6 +1089,13 @@ class multiArcEstimator( ): # =================================================
             # Apply global correction. 
             deltaG, covarG = self.get_global_correction()
             log_memory( runLog, 'global corrections obtained', self.iteration )
+
+            # Save global covariance.
+            self.save_global_covariance(
+                iteration= self.iteration,
+                covMatx= covarG,
+                saveSeparate= saveSeparate
+            )
             
             # Apply corrections.
             print( '==> Applying corrections.' )
@@ -1036,8 +1106,6 @@ class multiArcEstimator( ): # =================================================
             reset_peak_memory()
             self.apply_arcwise_correction( deltaG= deltaG )
             log_memory( runLog, 'arc-wise corrections applied', self.iteration )
-
-            
             
             print( f'Current residuals= {resCurrent} ')
             print( f'Current cost function= {costCurrent} ')
@@ -1045,8 +1113,12 @@ class multiArcEstimator( ): # =================================================
             self.iteration += 1
 
         bestIteration, bestResults = self.get_best_iteration()
-        print( f'Best iteration: {bestIteration} with residual rms: {bestResults[2]}')
-
+        print( f'Best iteration: {bestIteration} of {self.maxIterations} with residual rms: {bestResults[2]}')
+        self.save_best_iteration( 
+            bestIter= bestIteration, 
+            bestResults= bestResults,
+            saveCov= True,
+            saveSeparate= saveSeparate )
         
 
 # =============================================================================

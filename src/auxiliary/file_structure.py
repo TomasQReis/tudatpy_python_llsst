@@ -18,11 +18,19 @@ ARCRESIDUALS        = 'arc_resids.csv'
 # Global
 OBSGLOBAL           = 'global_obs'
 REFHARMONICS        = 'reference_harmonics.csv'
-ESTHARMONICS        = 'estimated_harmonics_iteration_'
+ESTHARMONICS        = 'estimated_harmonics_'
+GLOBALCOV           = 'covariance_'
 GLOBALRESIDUALS     = 'global_resids.csv'
+GLOBALBEST          = 'best_iteration'
+GLOBALBESTHARMS     = 'best_harmonics.csv'
 
 # Log files
 MEMORYLOG           = 'memory_log.txt'
+
+# Data keys
+KEYHARMCOV          = 'harmonic_cov'
+KEYBESTCOV          = 'covariance'
+KEYBESTRESULTS      = 'results'
 
 ### Constant directory prefixes. 
 MULTIARCRUN         = 'multiarc_'
