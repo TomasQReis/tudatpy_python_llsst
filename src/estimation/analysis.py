@@ -421,31 +421,33 @@ class analysisLibrary():
 
         plt.close()
         
-    def plot_correlation( \
-        self,
-        fileName: str= CORRPLOTFILE,
-        title: str= 'Correlation Matrix',
-        save: bool= False,
-        show: bool= False):
+def plot_covariance( 
+    covMatrix: NDArray,
+    filePath: str,
+    title: str= 'Correlation Matrix',
+    save: bool= False,
+    show: bool= False):
+
+    size = np.shape( covMatrix )[0]
 
 
-        fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
+    fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
 
-        mesh = ax.pcolormesh( 
-            np.arange( 0, self.size+1, 1 ), np.arange( 0, self.size+1, 1 ), 
-            np.abs( self.fullMatx ), cmap= "RdYlGn", vmin= 0, vmax= 1, shading= "auto" )
-        
-        fig.colorbar( mesh, ax= ax, label= "Correlation [-]" )
+    mesh = ax.pcolormesh( 
+        np.arange( 0, size+1, 1 ), np.arange( 0, size+1, 1 ), 
+        np.abs( covMatrix ), cmap= "RdYlGn", vmin= 0, vmax= 1, shading= "auto" )
     
-        # Labels
-        ax.set_xlabel( "Estimated Parameter Index" )
-        ax.set_ylabel( "Estimated Parameter Index" )
+    fig.colorbar( mesh, ax= ax, label= "Correlation [-]" )
 
-        # Aspect ratio and title
-        ax.set_aspect( "equal" )
-        ax.set_title( title )
+    # Labels
+    ax.set_xlabel( "Estimated Parameter Index" )
+    ax.set_ylabel( "Estimated Parameter Index" )
 
-        if save: fig.savefig( fname= self.runDir + fileName)
-        if show: plt.show()
+    # Aspect ratio and title
+    ax.set_aspect( "equal" )
+    ax.set_title( title )
 
-        plt.close()
+    if save: fig.savefig( fname= filePath )
+    if show: plt.show()
+
+    plt.close()
