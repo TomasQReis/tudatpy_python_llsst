@@ -39,11 +39,16 @@ if __name__ == "__main__":
     ) """
 
     ### Tudat estimation.
+<<<<<<< HEAD
     estimatorTudat = setClass(
+=======
+    """ estimatorTudat = setClass(
+>>>>>>> d7d17cb10f9d640bc79abee3bddb0ad4e32ad8ad
         resultsPath= 'results/',
         inputPath= 'inputs/example_input.yaml'
     )
 
+<<<<<<< HEAD
     estimatorTudat.sweep()
 
 
@@ -51,6 +56,15 @@ if __name__ == "__main__":
     paramTudat = dataTudat[ 'parameters' ]
     print( np.size( paramTudat ) )
     print( sum( get_coefficient_index( 20 ) ) ) """
+=======
+    estimatorTudat.sweep() """
+
+
+    dataTudat = np.load( 'results/20261216/set_001/run_001/best_iteration.npz' )
+    paramTudat = dataTudat[ 'parameters' ]
+    print( np.size( paramTudat ) )
+    print( sum( get_coefficient_index( 20 ) ) )
+>>>>>>> d7d17cb10f9d640bc79abee3bddb0ad4e32ad8ad
 
     """ 
     dataMulti = np.load( 'results/20261215/set_000/multiarc_014/best_iteration.npz' )
