@@ -1051,6 +1051,9 @@ class multiArcEstimator( ): # =================================================
         saveSeparate: bool= True,
         maxWorkers: int | None = None,
         ): 
+        # Saves input.
+        self.inputData.save_input( filePath= self.runDir )
+
         # Initialized residual and iterations. 
         oldRes = 1e12
         itersNoChange= 0
