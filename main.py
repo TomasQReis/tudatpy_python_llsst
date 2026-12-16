@@ -3,7 +3,7 @@ from src.auxiliary.file_structure import *
 from src.estimation.run_functions import *
 from src.estimation.multiarc import *
 from src.estimation.analysis import *
-
+from src.environment.environment import LP150Q
 
 ### External library imports.
 import numpy as np
@@ -25,7 +25,7 @@ if __name__ == "__main__":
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
     ### Multiarc estimator. 
-    """ estimator = multiArcEstimator(
+    estimator = multiArcEstimator(
         inputData= inputData,
         dayDir= dayPath
     )
@@ -35,17 +35,61 @@ if __name__ == "__main__":
     
     estimator.run_multiarc_estimation( 
         maxIters= 5,
-        minResidual= 1e-10
-    ) """
+        minResidual= 1e-10,
+        maxWorkers= 4
+    )
 
     ### Tudat estimation.
-    estimatorTudat = setClass(
+    """ estimatorTudat = setClass(
         resultsPath= 'results/',
         inputPath= 'inputs/example_input.yaml'
     )
 
-    estimatorTudat.sweep()
+    estimatorTudat.sweep() """
 
+
+
+
+    """ plotter = observationPlotter( runDir= 'results/20261215/multiarc_002/' )
+    plotter.get_propagation( )
+    plotter.plot_observation_density( 
+        title= 'observation density', 
+        degreeSlice= 40,
+        show= False ) """
+
+
+
+
+    """ dataTudat = np.load( 'results/20261216/set_002/run_001/best_iteration.npz' )
+    finalParams = dataTudat[ 'parameters' ] 
+
+    harmonicsTudat = harmonicsClass.from_flat_arr( 
+        finalParams[48:],
+        degree= 5,
+        gravityParameter= 4.90280012616e+12,
+        referenceRadius= 1.738e+06 ) 
+    harmonicsMulti = harmonicsClass.from_file(
+        'results/20261216/multiarc_002/best_harmonics.csv'
+    )
+    harmonicsReal = harmonicsClass.from_file( LP150Q )
+
+
+    errorTudat = harmonicsReal.from_difference( harmonicsTudat )
+    errorMulti = harmonicsReal.from_difference( harmonicsMulti )
+    difference = harmonicsMulti.from_difference( harmonicsTudat )
+
+    errorTudatPsh = pyshtoolsClass.from_harmonicsClass( errorTudat )
+    errorMultiPsh = pyshtoolsClass.from_harmonicsClass( errorMulti )
+    difference = pyshtoolsClass.from_harmonicsClass( difference )
+
+    errorTudatPsh.plot_gravity_anomaly( title= 'Tudat Anomaly Error',
+        fileDir= 'results/20261216/', fileName= 'tudat_error.png', save= True )
+    errorMultiPsh.plot_gravity_anomaly( title= 'Multi Anomaly Error',
+            fileDir= 'results/20261216/', fileName= 'multi_error.png', save= True )
+    difference.plot_gravity_anomaly( title= 'Difference Between Multi and Tudat',
+            fileDir= 'results/20261216/', fileName= 'difference.png', save= True ) """
+
+    
 
     """ dataTudat = np.load( 'results/20261216/set_001/run_001/best_iteration.npz' )
     paramTudat = dataTudat[ 'parameters' ]

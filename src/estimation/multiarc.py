@@ -1048,7 +1048,8 @@ class multiArcEstimator( ): # =================================================
         maxIters: int= 3,
         maxItersNoChange: int= 3,
         minResidual: float= 0.0,
-        saveSeparate: bool= True
+        saveSeparate: bool= True,
+        maxWorkers: int | None = None,
         ): 
         # Initialized residual and iterations. 
         oldRes = 1e12
@@ -1066,7 +1067,7 @@ class multiArcEstimator( ): # =================================================
 
             print(f'========== ITERATION {self.iteration} OF {maxIters} ==========')
             # Per arc estimates. 
-            self.run_per_arc_estimates()
+            self.run_per_arc_estimates( maxWorkers= maxWorkers )
             print( '==> Arcwise estimate complete.' )
             # Note current residuals.
             resCurrent, resNum, costCurrent = self.get_arcwise_residuals()
@@ -1090,7 +1091,9 @@ class multiArcEstimator( ): # =================================================
 
             # Apply global correction. 
             deltaG, covarG = self.get_global_correction()
-            log_memory( runLog, 'global corrections obtained', self.iteration )
+            log_memory( runLog, 'global corrections obtained', self.iteration,
+                parameters= [resNum, self.envRealProperties[ 'arc_len' ],
+                             self.estimationProperties['est_degree']] )
 
             # Save global covariance.
             self.save_global_covariance(

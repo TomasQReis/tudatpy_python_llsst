@@ -17,6 +17,7 @@ from tudatpy.util import result2array
 ### Local imports. 
 from src.environment.harmonics_class import \
     get_coefficient_index, get_per_degree_index
+from src.auxiliary.file_structure import *
 
 
 ### File paths. 
@@ -344,9 +345,41 @@ def plot_harmonics_correlation(
 
     plt.close()
 
+# TODO: Maybe deprecated. 
+def load_correlation( 
+        self, 
+        corrFile: str= CORRMATXFILE,
+        corrSymm: bool= True
+    ) -> None:
+
+    # Correlation matrix file. 
+    corrFilePath = self.runDir + corrFile + '.npz'
+
+    # Load data. 
+    data = np.load( corrFilePath )
+
+    # If full correlation matrix, skip symmetry. 
+    if not corrSymm:
+        # Load full matrix. 
+        self.size = data[ 'size' ]
+        self.fullMatx = data[ 'halfMatx' ]
+    else: 
+        # Load size. 
+        self.size = data[ 'size' ]
+
+        # Row and column indices for half matrix. 
+        rows, cols = np.triu_indices( self.size )
+
+        self.fullMatx = np.zeros( (self.size, self.size) )
+        self.fullMatx[ rows, cols ] = data[ 'halfMatx' ]
+        self.fullMatx[ cols, rows ] = data[ 'halfMatx' ]
 
 
-class analysisLibrary():
+
+
+
+
+class observationPlotter():
     
     def __init__(
         self,
@@ -359,24 +392,31 @@ class analysisLibrary():
         self.lats = np.empty(0)
         self.lons = np.empty(0)
 
-    def load_propagation( 
+    def get_propagation( 
         self, 
-        realStatesPath: str, 
-        multiArc: bool= False ) -> None:
+        realStatesPath: str | None= None, 
+        multiArc: bool= True ) -> None:
 
-        propagationPath = realStatesPath
+        if not realStatesPath:
+            propagationPath = self.runDir
+        else: propagationPath = realStatesPath
 
         # Check if multi-arc propagation. 
         # TODO: Should be made into a 'read from input file' option. 
         if multiArc: 
 
-            simulationResults = MultiArcSimulationResults.load_from_binary( # type: ignore
-            path= propagationPath ) 
-            singleArcs = simulationResults.single_arc_results
+            # Get highest arc.
+            topArc = get_highest_folder( propagationPath, prefix= ARCPREFIX )
 
-            for arc in singleArcs:
+            # Sweep through arcs and add results.
+            for arc in range( topArc+1 ):
+                arcDir = make_folder( propagationPath, ARCPREFIX, arc )
 
-                dependentArr = result2array( arc.dependent_variable_history )
+                arcResults = SingleArcSimulationResults.load_from_binary( # type: ignore
+                    path= arcDir + REALARC
+                )
+
+                dependentArr = result2array( arcResults.dependent_variable_history )
                 # NOTE: Dependents list should be expanded as necessary. 
                 self.epochs = np.concat( ( self.epochs, dependentArr[ :,0 ] ) )
                 self.lats = np.concat( ( self.lats, np.rad2deg( dependentArr[ :,1 ] ) ) )
@@ -394,35 +434,6 @@ class analysisLibrary():
             self.lats = np.concat( ( self.lats, np.rad2deg( dependentArr[ :,1 ] ) ) )
             # Convert longitude results to 0º / 360º range by adding 180
             self.lons = np.concat( ( self.lons, np.rad2deg( dependentArr[ :,2 ] ) + 180 ) )
-
-    def load_correlation( 
-            self, 
-            corrFile: str= CORRMATXFILE,
-            corrSymm: bool= True
-        ) -> None:
-
-        # Correlation matrix file. 
-        corrFilePath = self.runDir + corrFile + '.npz'
-
-        # Load data. 
-        data = np.load( corrFilePath )
-
-        # If full correlation matrix, skip symmetry. 
-        if not corrSymm:
-            # Load full matrix. 
-            self.size = data[ 'size' ]
-            self.fullMatx = data[ 'halfMatx' ]
-        else: 
-            # Load size. 
-            self.size = data[ 'size' ]
-
-            # Row and column indices for half matrix. 
-            rows, cols = np.triu_indices( self.size )
-
-            self.fullMatx = np.zeros( (self.size, self.size) )
-            self.fullMatx[ rows, cols ] = data[ 'halfMatx' ]
-            self.fullMatx[ cols, rows ] = data[ 'halfMatx' ]
-
 
     def plot_ground_track( 
         self,

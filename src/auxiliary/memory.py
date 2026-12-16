@@ -35,7 +35,11 @@ def reset_peak_memory() -> bool:
         return False
 
 
-def log_memory( logPath: str, stage: str, iteration: int | None = None ) -> None:
+def log_memory( 
+    logPath: str, 
+    stage: str,
+    iteration: int | None = None,
+    parameters: list = [],  ) -> None:
     """Appends the current and peak memory of this process to a log file.
 
     Creates the file with a header line on the first call. Each line is written
@@ -48,6 +52,7 @@ def log_memory( logPath: str, stage: str, iteration: int | None = None ) -> None
     """
     if not Path( logPath ).exists():
         with open( logPath, 'w' ) as file:
+            file.write( f"Run parameters: {parameters}\n")
             file.write( f"{'time':<10}{'iter':>5}  {'stage':<32}{'RSS GB':>8}{'peak GB':>9}\n" )
 
     current, peak = read_memory_gb()
