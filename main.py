@@ -3,7 +3,7 @@ from src.auxiliary.file_structure import *
 from src.estimation.run_functions import *
 from src.estimation.multiarc import *
 from src.estimation.analysis import *
-from src.environment.environment import LP150Q
+from src.environment.environment import LP150Q, GGRX420L
 
 ### External library imports.
 import numpy as np
@@ -25,70 +25,77 @@ if __name__ == "__main__":
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
     ### Multiarc estimator. 
-    estimator = multiArcEstimator(
-        inputData= inputData,
-        dayDir= dayPath
-    )
+    if multi := True:
+        estimator = multiArcEstimator(
+            inputData= inputData,
+            dayDir= dayPath,
+            runDir= 'results/20261216/multiarc_001/'
+        )
 
-    estimator.simulate_reality()
-    estimator.simulate_observations()
-    
-    estimator.run_multiarc_estimation( 
-        maxIters= 5,
-        minResidual= 1e-10,
-        maxWorkers= 4
-    )
+        #estimator.simulate_reality()
+        #estimator.simulate_observations()
+        
+        estimator.run_multiarc_estimation( 
+            maxIters= 5,
+            minResidual= 1e-14,
+            maxWorkers= 3 
+        )
 
-    ### Tudat estimation.
-    """ estimatorTudat = setClass(
-        resultsPath= 'results/',
-        inputPath= 'inputs/example_input.yaml'
-    )
+    if tudat := False:
+        ### Tudat estimation.
+        estimatorTudat = setClass(
+            resultsPath= 'results/',
+            inputPath= 'inputs/example_input.yaml'
+        )
 
-    estimatorTudat.sweep() """
+        estimatorTudat.sweep()
 
 
-
-
-    """ plotter = observationPlotter( runDir= 'results/20261215/multiarc_002/' )
+    """ plotter = observationPlotter( runDir= 'results/20261216/multiarc_008/' )
     plotter.get_propagation( )
     plotter.plot_observation_density( 
         title= 'observation density', 
-        degreeSlice= 40,
-        show= False ) """
+        degreeSlice= 30,
+        show= True ) """
 
 
 
 
-    """ dataTudat = np.load( 'results/20261216/set_002/run_001/best_iteration.npz' )
+    """ dataTudat = np.load( 'results/20261216/set_005/run_001/best_iteration.npz' )
     finalParams = dataTudat[ 'parameters' ] 
 
     harmonicsTudat = harmonicsClass.from_flat_arr( 
-        finalParams[48:],
-        degree= 5,
+        finalParams[24:],
+        degree= 10,
         gravityParameter= 4.90280012616e+12,
         referenceRadius= 1.738e+06 ) 
     harmonicsMulti = harmonicsClass.from_file(
-        'results/20261216/multiarc_002/best_harmonics.csv'
+        'results/20261216/multiarc_007/best_harmonics.csv'
     )
-    harmonicsReal = harmonicsClass.from_file( LP150Q )
+    harmonicsRef = harmonicsClass.from_file( LP150Q )
+    harmonicsReal = harmonicsClass.from_file( GGRX420L )
 
+    harmonicsRef.truncate( 10 ) 
 
+    errorBaseline = harmonicsReal.from_difference( harmonicsRef )
     errorTudat = harmonicsReal.from_difference( harmonicsTudat )
     errorMulti = harmonicsReal.from_difference( harmonicsMulti )
     difference = harmonicsMulti.from_difference( harmonicsTudat )
 
+    errorBaselinePsh = pyshtoolsClass.from_harmonicsClass( errorBaseline )
     errorTudatPsh = pyshtoolsClass.from_harmonicsClass( errorTudat )
     errorMultiPsh = pyshtoolsClass.from_harmonicsClass( errorMulti )
     difference = pyshtoolsClass.from_harmonicsClass( difference )
 
+    errorBaselinePsh.plot_gravity_anomaly( title= 'Baseline Anomaly Error',
+        fileDir= 'results/20261216/', fileName= 'baseline_error.png', save= True )
     errorTudatPsh.plot_gravity_anomaly( title= 'Tudat Anomaly Error',
         fileDir= 'results/20261216/', fileName= 'tudat_error.png', save= True )
     errorMultiPsh.plot_gravity_anomaly( title= 'Multi Anomaly Error',
             fileDir= 'results/20261216/', fileName= 'multi_error.png', save= True )
     difference.plot_gravity_anomaly( title= 'Difference Between Multi and Tudat',
             fileDir= 'results/20261216/', fileName= 'difference.png', save= True ) """
-
+    
     
 
     """ dataTudat = np.load( 'results/20261216/set_001/run_001/best_iteration.npz' )
