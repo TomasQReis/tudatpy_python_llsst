@@ -12,26 +12,12 @@ from src.environment.environment import environmentClass
 from src.observations.observation_class import \
     observationsClass, ObservationModelSettings
 from src.estimation.analysis import RESIDFILE, ERRFILE
-
+from src.environment.harmonics_class import get_coefficient_index
 
 ### External imports.
 import numpy as np
 from numpy.typing import ArrayLike
 from typing import Sequence
-
-
-def get_coefficient_index ( degree: int ):
-    """For a tudat-concatenated harmonics coefficient list, returns the index
-    of the passed degree harmonics coefficient, including all orders. NOTE: Assumes
-    an order-up-to-degree coefficient list. (I.e maxDegree = maxOrder).
-
-    Args:
-    - degree (int): Degree of desired harmonic coefficients. """
-    # Coefficient max indices. 
-    cosIdx = int( ( (degree - 1) * (degree + 4) ) / 2 )
-    sinIdx = int( ( degree**2 + degree - 2) / 2 )
-
-    return cosIdx, sinIdx
 
 def get_error_block_lines( filePath: str, blockName: str= "Block B",
                            divider: str= "#--- ") -> list[str] :
@@ -271,7 +257,7 @@ class estimatorClass ():
             observations_and_times= observationCollection,
             convergence_checker= estimation_analysis.estimation_convergence_checker(
                 maximum_iterations= self.maxIterations,
-                minimum_residual_change= self.maxResidual
+                minimum_residual= self.maxResidual
             ),
             inverse_apriori_covariance= self.aprioriCovMatx,
             apply_apriori_parameter_deviation= aprioriCov # type: ignore

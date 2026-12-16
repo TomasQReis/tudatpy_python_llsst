@@ -1,5 +1,5 @@
 
-# External Imports
+### External Imports
 import numpy as np
 from numpy.typing import NDArray
 
@@ -7,12 +7,11 @@ import pyshtools as pysh
 import matplotlib.pyplot as plt
 from matplotlib import figure, axes
 
-# Tudat imports.
+### Tudat imports.
 
-# Local imports. 
+### Local imports. 
 from src.environment.environment import environmentClass
-from src.estimation.estimator_class import \
-    estimatorClass, get_coefficient_index, get_error_block_lines
+
 
 def format_rms(
     format: str,
@@ -46,7 +45,6 @@ def format_rms(
 
     return plotVals, yLabel
 
-
 def compare_harmonics( inputPath: str, refPath: str, title: str ):
 
     refHarmonics = harmonicsClass.from_file( refPath )
@@ -60,14 +58,49 @@ def compare_harmonics( inputPath: str, refPath: str, title: str ):
     pyshDifference.plot_gravity_anomaly( 
         title= title, show= True, keepDegree= True )
 
-class harmonicsClass ():  
+def get_coefficient_index( degree: int ):
+    """For a tudat-concatenated harmonics coefficient list, returns the index
+    of the passed degree harmonics coefficient, including all orders. NOTE: Assumes
+    an order-up-to-degree coefficient list. (I.e maxDegree = maxOrder).
+
+    Args:
+    - degree (int): Degree of desired harmonic coefficients. """
+    if degree < 2:
+        cosIdx, sinIdx = 0, 0
+
+    # Coefficient max indices. 
+    cosIdx = int( ( (degree - 1) * (degree + 4) ) / 2 )
+    sinIdx = int( ( degree**2 + degree - 2) / 2 )
+
+    return cosIdx, sinIdx
+
+# NOTE: MADE BY AI.
+def get_per_degree_index( degree: int ):
+
+    nCos, _ = get_coefficient_index( degree )     # S block starts after all C
+
+    order = []
+    degreeStarts = {}
+    for n in range( 2, degree + 1 ):
+        cosBefore, sinBefore = get_coefficient_index( n - 1 )
+        degreeStarts[ n ] = len( order )
+        # Cn0 ... Cnn
+        order.extend( range( cosBefore, cosBefore + n + 1 ) )          
+        # Sn1 ... Snn     
+        order.extend( range( nCos + sinBefore, nCos + sinBefore + n ) )     
+
+    return np.array( order ), degreeStarts
+
+# =============================================================================
+
+class harmonicsClass ():  # ===================================================
     def __init__(
         self,
         cosCoeffs: NDArray[ np.float64 ],
         sinCoeffs: NDArray[ np.float64 ],
         gravityParameter: float,
         referenceRadius: float,
-        harmonicsDegree: int,
+        maxDegree: int,
     ) -> None:
         
         # Store coefficients directly. 
@@ -75,7 +108,7 @@ class harmonicsClass ():
         self.sinCoeffs = np.asarray( sinCoeffs )
         self.gravityParameter = gravityParameter
         self.referenceRadius = referenceRadius
-        self.harmonicsDegree = harmonicsDegree
+        self.maxDegree = maxDegree
 
     @classmethod
     def from_flat_arr(  
@@ -102,30 +135,10 @@ class harmonicsClass ():
 
         cosCoeffs, sinCoeffs, gravityParameter, referenceRadius\
             = environment.get_harmonic_coefficients()
-        harmonicsDegree= environment.harmonicsMaxDegree
+        maxDegree= environment.harmonicsMaxDegree
 
         return cls( cosCoeffs, sinCoeffs, gravityParameter, referenceRadius,
-                    harmonicsDegree)
-
-    @classmethod
-    def from_estimator( cls, estimator: estimatorClass ):
-        """Takes spherical harmonic coefficient data from estimator. Note, 
-        assumes estimation has already been completed for this estimator."""
-
-        # Extracts coefficients from estimation results. 
-        _, cosCoeffs, sinCoeffs = estimator.get_final_estimates()
-
-        ### TODO: Remove if you end up adding gravitational parameter and
-        # or reference radius to estimation outputs. 
-        # Extracts estimation environment.
-
-        # Extracts gravity parameter, reference radius and max degree. 
-        _, _, gravityParameter, referenceRadius = \
-            estimator.envRef.get_harmonic_coefficients()
-        harmonicsDegree = estimator.harmonicsDegreeEstimated
-
-        return cls( cosCoeffs, sinCoeffs, gravityParameter, referenceRadius,
-                    harmonicsDegree)
+                    maxDegree)
 
     @classmethod
     def from_file( cls, filePath: str ):
@@ -153,50 +166,12 @@ class harmonicsClass ():
         # NOTE: Probably more complicated than it needs to be...
         nonZeroSinCoeffs = sinCoeffs[ sinCoeffs != 0 ]
         # Maximum degree from final value of first column. 
-        harmonicsDegree = int( data[ -1,0 ] )
+        maxDegree = int( data[ -1,0 ] )
 
         return cls( cosCoeffs, nonZeroSinCoeffs, gravityParameter, referenceRadius,
-                    harmonicsDegree)
+                    maxDegree)
 
-    @classmethod
-    def from_formal_error( cls, filePath: str, blockName: str= "Block B" ):
-        """Generates an harmonicsClass from one block of a divided output file.
-        The block must use the save_coefficients layout: Columns with degree, 
-        order, cosine value, sine value. NOTE: Currently assigns zero to reference
-        radius and gravitational parameter. Change if these become estimated values.
 
-        Args:
-            filePath (str): Path of the file.
-            blockName (str): Block containing the harmonics. Defaults to "Block B".
-
-        Returns:
-            harmonicsClass: SH model built from the block."""
-
-        print( "Creating harmonicsClass from formal error...")
-        print( "NOTE: This does not correspond to an actual harmonics model.")
-
-        # Reads lines from target file. 
-        lines= get_error_block_lines( filePath= filePath, blockName= blockName )
-
-        # Sets gravity parameter and radius to zero. 
-        # NOTE: Change if these become estimated parameters. 
-        gravityParam, referenceRadius = 0.0 , 0.0
-
-        # Loads data array from lines.  
-        data = np.loadtxt( lines, delimiter= ",", ndmin= 2 )
-
-        # Orders of harmonics for sorting sinCoefficients. 
-        orders = data[ :, 1 ].astype( int )
-
-        # Harmonic coefficients. 
-        cosCoeffs = data[ :, 2 ]
-        sinCoeffs = data[ orders != 0, 3 ]
-        harmonicsDegree = int( data[ -1, 0 ] ) 
-
-        # Initialize class. 
-        return cls( cosCoeffs, sinCoeffs, gravityParam, 
-                   referenceRadius, harmonicsDegree )
-        
     def from_difference( self, other: harmonicsClass ) -> harmonicsClass:
         """Outputs difference between two harmonicsClass harmonics coefficients.
         Args:
@@ -206,26 +181,26 @@ class harmonicsClass ():
             resultSHModel (harmonicsClass): "self" minus "other" SH model class."""
         
         # Checks which shModel has higher max degree. 
-        if self.harmonicsDegree <= other.harmonicsDegree:
+        if self.maxDegree <= other.maxDegree:
             # Maximum idices for larger model (Other)
-            cosIdx, sinIdx = get_coefficient_index ( self.harmonicsDegree )
+            cosIdx, sinIdx = get_coefficient_index ( self.maxDegree )
 
             # Subtracts coefficients. 
             resultCosCoeffs = self.cosCoeffs - other.cosCoeffs[:cosIdx]
             resultSinCoeffs = self.sinCoeffs - other.sinCoeffs[:sinIdx]
 
             # Output harmonics degree.
-            resultDegree = self.harmonicsDegree
+            resultDegree = self.maxDegree
         else:
             # Maximum indices for larger model (Self)
-            cosIdx, sinIdx = get_coefficient_index ( other.harmonicsDegree )
+            cosIdx, sinIdx = get_coefficient_index ( other.maxDegree )
 
             # Subtracts coefficients. 
             resultCosCoeffs = self.cosCoeffs[:cosIdx] - other.cosCoeffs
             resultSinCoeffs = self.sinCoeffs[:sinIdx] - other.sinCoeffs     
 
             # Output harmonics degree.
-            resultDegree = other.harmonicsDegree   
+            resultDegree = other.maxDegree   
 
         # Creates SH object from results. 
         resultSHModel = harmonicsClass(
@@ -233,7 +208,7 @@ class harmonicsClass ():
             sinCoeffs= resultSinCoeffs,
             gravityParameter= self.gravityParameter,
             referenceRadius= self.referenceRadius,
-            harmonicsDegree= resultDegree
+            maxDegree= resultDegree
         )
 
         return resultSHModel
@@ -248,7 +223,7 @@ class harmonicsClass ():
         """
 
         # Degrees.
-        degrees = np.arange( 2, step= 1, stop= self.harmonicsDegree + 1)
+        degrees = np.arange( 2, step= 1, stop= self.maxDegree + 1)
         # Empty rms list.
         rmsPerDegrees = []
 
@@ -256,7 +231,7 @@ class harmonicsClass ():
         prevCosIdx = 0
         prevSinIdx = 0
 
-        for degree in range( self.harmonicsDegree + 1 )[2:]:
+        for degree in range( self.maxDegree + 1 )[2:]:
             # Coefficient max indices. 
             cosIdx, sinIdx = get_coefficient_index( degree )
 
@@ -291,16 +266,16 @@ class harmonicsClass ():
 
         # Degree and order of every coefficient, in storage order
         # (degree 2 orders 0..2, degree 3 orders 0..3, ...).
-        degrees = np.array( [ degree for degree in range( 2, self.harmonicsDegree + 1 )
+        degrees = np.array( [ degree for degree in range( 2, self.maxDegree + 1 )
                               for _ in range( degree + 1 ) ] )
-        orders  = np.array( [ order for degree in range( 2, self.harmonicsDegree + 1 )
+        orders  = np.array( [ order for degree in range( 2, self.maxDegree + 1 )
                               for order in range( degree + 1 ) ] )
 
         # Checks that the stored coefficients match the expected layout.
-        cosIdx, sinIdx = get_coefficient_index( self.harmonicsDegree )
+        cosIdx, sinIdx = get_coefficient_index( self.maxDegree )
         if len( self.cosCoeffs ) != cosIdx or len( self.sinCoeffs ) != sinIdx:
             raise ValueError(
-                f"Coefficient count does not match degree {self.harmonicsDegree}:\n"
+                f"Coefficient count does not match degree {self.maxDegree}:\n"
                 f"Cosine: {len( self.cosCoeffs )} -- Expected: {cosIdx}\n"
                 f"Sine: {len( self.sinCoeffs )} -- Expected: {sinIdx}"
             )
@@ -331,13 +306,13 @@ class harmonicsClass ():
             newMaxDegree (int): New maximum degree. 
         """
 
-        if newMaxDegree > self.harmonicsDegree:
+        if newMaxDegree > self.maxDegree:
             raise ValueError(
                 "ERROR: Given truncation degree is higher than current maximum." \
-                f"Current: {self.harmonicsDegree} -- New: {newMaxDegree}"
+                f"Current: {self.maxDegree} -- New: {newMaxDegree}"
             )
 
-        self.harmonicsDegree = newMaxDegree
+        self.maxDegree = newMaxDegree
 
         # Coefficient indices for input maximum.
         newCosIdx, newSinIdx = get_coefficient_index( newMaxDegree )
@@ -402,7 +377,7 @@ class harmonicsClass ():
 
         # Labels
         ax.set_xlabel( "Harmonic Degree" )
-        ax.set_xlim( left= -1, right= self.harmonicsDegree+1 )
+        ax.set_xlim( left= -1, right= self.maxDegree+1 )
         ax.set_ylabel( ylabel= yLabel )
         if logScale: ax.set_yscale( "log" )
         ax.set_title( title )
@@ -416,7 +391,13 @@ class harmonicsClass ():
         # Return coefficients flattened. 
         return np.append( self.cosCoeffs, self.sinCoeffs )
 
+    def get_coeffs_per_degree( self ):
+        # Arranges coefficients per degree: C20 C21 C22 S21 S22 ...
+        order, _ = get_per_degree_index( self.maxDegree )
 
+        coeffOld = np.append( self.cosCoeffs, self.sinCoeffs )
+
+        return coeffOld[ order ] 
 
 class pyshtoolsClass (): # ====================================================
 
@@ -449,11 +430,11 @@ class pyshtoolsClass (): # ====================================================
             )
 
         # Reshape harmonicsClass coefficients into pyshtools compatible array. 
-        coeffsArr = np.zeros( ( 2, harmonicsClass.harmonicsDegree+1, 
-                               harmonicsClass.harmonicsDegree+1) )
+        coeffsArr = np.zeros( ( 2, harmonicsClass.maxDegree+1, 
+                               harmonicsClass.maxDegree+1) )
         
         cosIdx = sinIdx = 0 
-        for n in range( 2, harmonicsClass.harmonicsDegree + 1 ):
+        for n in range( 2, harmonicsClass.maxDegree + 1 ):
             coeffsArr[ 0, n, :n + 1 ]   = harmonicsClass.cosCoeffs[ cosIdx:cosIdx + n + 1 ]
             coeffsArr[ 1, n, 1:n + 1 ]  = harmonicsClass.sinCoeffs[ sinIdx:sinIdx + n ]
             cosIdx += n + 1
@@ -467,7 +448,7 @@ class pyshtoolsClass (): # ====================================================
             normalization= "4pi")
 
         return cls( shGravCoeffs, harmonicsClass.gravityParameter, harmonicsClass.referenceRadius,
-                    harmonicsClass.harmonicsDegree )
+                    harmonicsClass.maxDegree )
 
     def plot_gravity_anomaly( 
             self, 

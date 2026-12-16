@@ -14,6 +14,10 @@ from tudatpy.dynamics.propagation import \
     SimulationResults, MultiArcSimulationResults, SingleArcSimulationResults
 from tudatpy.util import result2array
 
+### Local imports. 
+from src.environment.harmonics_class import \
+    get_coefficient_index, get_per_degree_index
+
 
 ### File paths. 
 
@@ -211,6 +215,137 @@ def get_flags( filePath: str, starter: str= '#- ', flags: list[ str ]= ['FCORRMA
         raise ValueError( f"No data found for flags in {filePath}" )
     return flagsVals
 
+
+### CORRELATION MATRIX FUNCTIONS. 
+def get_correlation(
+    covArr: NDArray
+) -> NDArray :
+
+    # Individual standard deviations. 
+    sigma = np.sqrt( np.diag( covArr ) )
+    # Matrix of sigma products matching covArr.
+    sigmaArr = np.outer( sigma, sigma )
+    # Correlation matrix.
+    corrArr = covArr / sigmaArr
+
+    #Quick validity check. 
+    assert np.allclose( np.diag( corrArr ), 1.0 )
+
+    return corrArr
+    
+def get_harmonic_ticks(
+    degree: int,
+    fmt: str= 'raw',
+    markedDegrees: NDArray | None= None
+):
+    # Marked degrees defaults to none. 
+    if not markedDegrees:
+        markedDegrees = np.arange( 2, degree + 1, 1 )
+
+    # Number of cosine coefficients. 
+    nCos, _ = get_coefficient_index( degree ) 
+
+    # NOTE: Needs changing if arrangement of coefficients is altered. 
+    positions, labels = [], []
+    match fmt:
+        case 'raw': 
+            for n in markedDegrees:
+                cosBefore, _ = get_coefficient_index( n - 1 )     # C coefficients of degrees 2..n-1
+                positions.append( cosBefore )
+                labels.append( f'C{n}' )
+            for n in markedDegrees:
+                _, sinBefore = get_coefficient_index( n - 1 )     # S coefficients of degrees 2..n-1
+                positions.append( nCos + sinBefore )
+                labels.append( f'S{n}' )
+        case 'per_deg':
+            degBefore = 0
+            for n in markedDegrees:
+                # Indices for start of degrees. 
+                cosBefore, sinBefore = get_coefficient_index( n - 1 )
+                degBefore = sum( [ cosBefore, sinBefore ] )
+                # Positions and labels.  
+                positions.append( degBefore )
+                labels.append( f'C{n}' )
+                positions.append( degBefore + n+1 )
+                labels.append( f'S{n}' )
+
+                degBefore = sum( [ cosBefore, sinBefore ] )
+        case _: 
+            raise ValueError(
+                f'Format not recognized. Should be "raw" or "per_deg". Got: {fmt}'
+            )
+
+    return positions, labels
+
+def plot_harmonics_correlation_per_degree(
+    corrArr: NDArray,
+    filePath: str,
+    degree: int,
+    markedDegrees: NDArray | None= None,
+    title: str= 'Correlation Matrix',
+    save: bool= False,
+    show: bool= False
+):
+    # Rearrange raw correlation array. 
+    order, _ = get_per_degree_index( degree= degree )
+    newCorr = corrArr[ np.ix_( order, order ) ]
+
+    plot_harmonics_correlation(
+        corrArr= newCorr,
+        filePath= filePath,
+        degree= degree,
+        markedDegrees= markedDegrees,
+        title= title,
+        save= save,
+        show= show,
+        fmt= 'per_deg'
+    )
+     
+def plot_harmonics_correlation( 
+    corrArr: NDArray,
+    filePath: str,
+    degree: int,
+    markedDegrees: NDArray | None= None,
+    title: str= 'Correlation Matrix',
+    fmt: str= 'raw',
+    save: bool= False,
+    show: bool= False
+    ):
+
+    size = np.shape( corrArr )[0]
+
+    fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
+
+    mesh = ax.pcolormesh( 
+        np.arange( 0, size+1, 1 ), np.arange( 0, size+1, 1 ), 
+        np.abs( corrArr ), cmap= "RdYlGn", vmin= 0, vmax= 1, shading= "auto" )
+    
+    fig.colorbar( mesh, ax= ax, label= "Correlation [-]" )
+
+    # Degree markers on both axes.
+    positions, labels = get_harmonic_ticks(
+        degree= degree, 
+        markedDegrees= markedDegrees,
+        fmt= fmt )
+    ax.set_xticks( positions, labels, rotation= 90, fontsize= 7 )
+    ax.set_yticks( positions, labels, fontsize= 7 )
+    
+
+    # Labels
+    ax.set_xlabel( "Estimated Parameter Index" )
+    ax.set_ylabel( "Estimated Parameter Index" )
+
+    # Aspect ratio and title
+    ax.set_aspect( "equal" )
+    ax.set_title( title )
+
+    if save: fig.savefig( fname= filePath )
+    if show: plt.show()
+
+    plt.close()
+
+
+
 class analysisLibrary():
     
     def __init__(
@@ -224,7 +359,10 @@ class analysisLibrary():
         self.lats = np.empty(0)
         self.lons = np.empty(0)
 
-    def load_propagation( self, realStatesPath: str, multiArc: bool= False ) -> None:
+    def load_propagation( 
+        self, 
+        realStatesPath: str, 
+        multiArc: bool= False ) -> None:
 
         propagationPath = realStatesPath
 
@@ -421,33 +559,3 @@ class analysisLibrary():
 
         plt.close()
         
-def plot_covariance( 
-    covMatrix: NDArray,
-    filePath: str,
-    title: str= 'Correlation Matrix',
-    save: bool= False,
-    show: bool= False):
-
-    size = np.shape( covMatrix )[0]
-
-
-    fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
-
-    mesh = ax.pcolormesh( 
-        np.arange( 0, size+1, 1 ), np.arange( 0, size+1, 1 ), 
-        np.abs( covMatrix ), cmap= "RdYlGn", vmin= 0, vmax= 1, shading= "auto" )
-    
-    fig.colorbar( mesh, ax= ax, label= "Correlation [-]" )
-
-    # Labels
-    ax.set_xlabel( "Estimated Parameter Index" )
-    ax.set_ylabel( "Estimated Parameter Index" )
-
-    # Aspect ratio and title
-    ax.set_aspect( "equal" )
-    ax.set_title( title )
-
-    if save: fig.savefig( fname= filePath )
-    if show: plt.show()
-
-    plt.close()
