@@ -1,33 +1,15 @@
 ### Local imports. 
 from src.auxiliary.file_structure import *
-from src.environment.environment import *
-from src.environment.moon_environment import moonEnvironment
-
-from src.observations.n_way_doppler import \
-    oneWayDopplerObservationsClass
-
-from src.bodies.bodies import *
-from src.bodies.roci_ab import *
-from src.bodies.grail_spacecraft import grailList
-from src.bodies.ground_stations import grazStation
-
 from src.estimation.run_functions import *
 from src.estimation.multiarc import *
-
 from src.estimation.analysis import *
 
-from src.observations.validation_models import \
-    sstLinks, dsnXBandLinks, DSNSIGMA, DSNCOUNT, KBRRSIGMA, KBRRCOUNT
 
 ### External library imports.
 import numpy as np
 import os
 
-### Tudat imports
-from tudatpy.dynamics.propagation import SingleArcSimulationResults
-from tudatpy.estimation.estimation_analysis import EstimationOutput
 
-#
 ### Directories 
 # Data directory. 
 resultsDir  = "results/"
@@ -38,32 +20,71 @@ if __name__ == "__main__":
     # Create day path. 
     dayPath = make_day_folder( path= 'results/' )
     # Create new set path. 
-    setPath = make_folder( 
-        path= dayPath,
-        prefix= SETPREFIX,
-        number= get_highest_folder(
-            path= dayPath,
-            prefix= SETPREFIX
-        ) 
-    )
 
     # Read input file. 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
-    # Run multiarc estimate. 
-    estimator = multiArcEstimator(
+    ### Multiarc estimator. 
+    """ estimator = multiArcEstimator(
         inputData= inputData,
-        setDir= setPath
+        dayDir= dayPath
     )
 
     estimator.simulate_reality()
     estimator.simulate_observations()
     
     estimator.run_multiarc_estimation( 
-        maxIters= 5
+        maxIters= 5,
+        minResidual= 1e-10
+    ) """
+
+    ### Tudat estimation.
+    estimatorTudat = setClass(
+        resultsPath= 'results/',
+        inputPath= 'inputs/example_input.yaml'
     )
 
+    estimatorTudat.sweep()
 
+
+    """ dataTudat = np.load( 'results/20261216/set_001/run_001/best_iteration.npz' )
+    paramTudat = dataTudat[ 'parameters' ]
+    print( np.size( paramTudat ) )
+    print( sum( get_coefficient_index( 20 ) ) ) """
+
+    """ 
+    dataMulti = np.load( 'results/20261215/set_000/multiarc_014/best_iteration.npz' )
+    
+    corrMulti = get_correlation( dataMulti[ KEYHARMCOV ] )
+    covHarmTudat = dataTudat['covariance'][23: ,23:]
+
+    
+    plot_harmonics_correlation(
+        corrArr= dataMulti[ KEYHARMCOV ],
+        degree= 20,
+        filePath= 'results/20261215/set_002/run_001/',
+        show= False
+    )
+    
+
+    print( np.shape( dataMulti[ KEYHARMCOV ] ) )
+    print( np.shape( covHarmTudat ) ) """
+
+    # Correlation matrices. 
+    """ data= np.load( 'results/20261215/set_000/multiarc_013/best_iteration.npz' )
+
+    corrArr = get_correlation( data[ KEYHARMCOV ] )
+    
+    plot_harmonic_correlation_per_degree(
+        corrArr= corrArr,
+        degree= 10,
+        filePath= 'results/20261215/set_000/multiarc_007/correlation.png',
+        show= True
+    ) """
+
+
+
+    # Anomaly map results. 
     """ runDir = 'results/20261211/set_000/'
     realFile = GGRX420L
 

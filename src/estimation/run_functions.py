@@ -343,10 +343,7 @@ class runClass ( setClass ):# ==================================================
         # Saving.
         self.save_reality()
         self.save_observations()
-
-        # Run analysis.
-        self.run_analysis()
-        log_memory( self.memoryLog, 'analysis done' )
+        self.save_estimation_results()
 
     
     ### Makers of estimation objects. 
@@ -738,163 +735,7 @@ class runClass ( setClass ):# ==================================================
             saveDesignMatrix= True,
             kaulaParam= 10**-5
         )
-        self.harmonicsEstimated = harmonicsClass.from_estimator(
-            estimator= self.estimator
-        )
-        # Save estimated harmonics. 
-        self.harmonicsEstimated.save_coefficients(
-            fileDir= self.runPath,
-            fileName= ESTIMATEFILE
-        )
-
-        if save: self.estimator.save_estimation_object( 
-            filePath= self.runPath + 'estimation_output' )
-
-    ### Analysis.         
-    def run_analysis( self, corrSymm: bool= True ):
-
-        print('Saving correlation matrix and residuals...')
-        # Save correlation matrix. 
-        self.estimator.save_estimation_analysis(
-            fileDir= self.runPath,
-            obsList= self.obsList,
-            errFile= ERRFILE,
-            resFile= RESIDFILE,
-            corrFile= CORRMATXFILE,
-            corrSymm= corrSymm
-        )
-
-        # Obtain difference between estimated and real harmonics.
-        self.harmonicsDelta = self.harmonicsReal.from_difference(
-            other= self.harmonicsEstimated
-        )
-        
-        # Convert to pyshHarmonics
-        pyshEstimated = pyshtoolsClass.from_harmonicsClass( self.harmonicsEstimated )
-        pyshDelta     = pyshtoolsClass.from_harmonicsClass( self.harmonicsDelta )
-
-        # Plot and save estimated gravity anomaly. 
-        # NOTE: Extends the degree to improve resolution. 
-        pyshEstimated.plot_gravity_anomaly( 
-            title= "Estimated Gravity Anomaly", show= False,
-            save= True, fileDir= self.runPath, fileName= ESTIMATEMAPFILE )
-        # Plot and save gravity anomaly error.
-        pyshDelta.plot_gravity_anomaly(
-            title= "Gravity Anomaly Error", show= False,
-            save= True, fileDir= self.runPath, fileName= ERRORMAPFILE,
-            keepDegree= True )
-
-
-        ### TODO: This sucks, needs to be done via input file. 
-        if self.estimator.envReal.arcNumber > 1: multiArc = True
-        else: multiArc = False
-
-        # Saves analysis plots. 
-        analysis = analysisLibrary( runDir= self.runPath )
-        analysis.load_propagation( realStatesPath= self.runPath + REALSTATESFILE,
-                                   multiArc= multiArc )
-        analysis.plot_observation_density( title= "Observation Density", 
-            degreeSlice= self.estimator.harmonicsDegreeEstimated + 20, save= True)
-        analysis.load_correlation( corrFile= CORRMATXFILE, corrSymm= corrSymm )
-        analysis.plot_correlation( title= 'Correlation Matrix', save= True )
-
-        # TODO: Isolate from run_analysis. 
-        # TODO: Atomize run_analysis. 
-        print('Saving rms analysis and values...')
-        self.analysis_rms()
-        self.analysis_design_matx( save= False )
-
-    def analysis_design_matx( self, save: bool= False ):
-
-        if save: self.estimator.save_design_matrix( 
-            filePath= self.runPath + 'design_matrix.csv' 
-            ) 
-
-    def analysis_rms( 
-        self,
-        save: bool= True,
-        plotCompare: bool= True,
-        savePlots: bool= True,
-        showPlots: bool= False,
-        rmsFormat: str= 'dimensionless'
-    ):
-
-        # Reference harmonics.
-        refHarmonics = harmonicsClass.from_file(
-            filePath= self.envProperties[ 'ref_env' ][ 'custom_file' ]
-        )
-        baselineHarmonics = self.harmonicsReal.from_difference(
-            other= refHarmonics
-        )
-
-        # Calculates rms per degree for real, estimated and difference.
-        realDegrees, realRms = self.harmonicsReal.rms_per_degree()
-        estDegrees, estRms = self.harmonicsEstimated.rms_per_degree()
-        deltaDegrees, deltaRms = self.harmonicsDelta.rms_per_degree()
-        baselineDegrees, baselineRms = baselineHarmonics.rms_per_degree()
-
-        # Formats other rms arrays to match size. 
-        estRmsFmtd = np.zeros( len( realDegrees ) )
-        deltaRmsFmtd = np.zeros( len( realDegrees ) )
-        estRmsFmtd[ :len(estDegrees) ] = estRms
-        deltaRmsFmtd[ :len(deltaDegrees) ] = deltaRms
-
-        # Stacks such that each column matches...
-        rmsArr = np.column_stack( 
-            [ realDegrees, realRms, estRmsFmtd, deltaRmsFmtd ] )
-
-        # Formatting and headers. 
-        fmt = [ "%8i", "%26.17e", "%26.17e", "%26.17e" ]
-        names = [ 'degree', 'real_rms', 'estimated_rms', 'delta_rms' ]
-        widths = [ 3, 26, 26, 26 ]
-        header = ','.join(
-            f"{name:>{width}}" for name, width in zip( names, widths )
-        )
-
-        # Saves.
-        if save: np.savetxt(
-            fname= self.runPath + RMSFILE,
-            X= rmsArr,
-            fmt= fmt,
-            header= header
-        )
-
-        # Plot comparison.
-        if plotCompare: 
-            realRmsPlot, yLabel = format_rms( 
-                format= rmsFormat, rms= realRms, degrees= realDegrees, 
-                refRadius= self.harmonicsReal.referenceRadius,
-                gravParam= self.harmonicsReal.gravityParameter
-            )
-            estRmsPlot, _ = format_rms( 
-                format= rmsFormat, rms= estRms, degrees= estDegrees, 
-                refRadius= self.harmonicsEstimated.referenceRadius,
-                gravParam= self.harmonicsEstimated.gravityParameter
-            ) 
-            # NOTE: Will need to change if grav parameter also estimated. 
-            deltaRmsPlot, _ = format_rms( 
-                format= rmsFormat, rms= deltaRms, degrees= deltaDegrees, 
-                refRadius= self.harmonicsEstimated.referenceRadius,
-                gravParam= self.harmonicsEstimated.gravityParameter
-            )
-            baselineRmsPlot, _ = format_rms(
-                format= rmsFormat, rms= baselineRms, degrees= baselineRms, 
-                refRadius= self.harmonicsEstimated.referenceRadius,
-                gravParam= self.harmonicsEstimated.gravityParameter
-            )
-
-            yDict = { 'Real Rms': realRmsPlot, 'Estimated Rms': estRmsPlot,
-                      'Delta Rms': deltaRmsPlot, 'Baseline Rms': baselineRms }
-            xDict = { 'Real Rms': realDegrees, 'Estimated Rms': estDegrees,
-                      'Delta Rms': deltaDegrees, 'Baseline Rms': baselineDegrees }
-            
-            # TODO: Use standard plotting function from visualization. 
-            generalized_plot_2d( xVariables= xDict, yVariables= yDict,
-                title= 'Harmonic Coefficient Rms Comparison Plot', xAxisLabel= 'Degree',
-                yAxisLabel= yLabel, yScale= 'log', save= savePlots, 
-                show= showPlots, filePath= self.runPath + 'rms_comparison.png' 
-                )
-
+    
             
     ### Saving. 
     def save_run_info( self ):
@@ -953,6 +794,19 @@ class runClass ( setClass ):# ==================================================
             fileDir= self.runPath
         )
 
-    def save_estimation_results( self ): pass
+    def save_estimation_results( self ): 
 
+        data = {}
+        data[ 'parameters' ] = \
+            self.estimator.estimationOutput.final_parameters
+        data[ 'residuals' ] = \
+            self.estimator.estimationOutput.final_residuals
+        data[ 'covariance' ] = \
+            self.estimator.estimationOutput.covariance
+
+        np.savez(
+            file= self.runPath + GLOBALBEST,
+            **data
+        )
+        
 

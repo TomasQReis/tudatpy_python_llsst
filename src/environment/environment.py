@@ -765,6 +765,7 @@ class environmentClass ():
         arcLimits = np.array( 
             [ singleArcStates[0,0], singleArcStates[-1,0] ] )
 
+
         np.savetxt(
             X= arcLimits,
             fname= arcDir + ARCBOUNDS,

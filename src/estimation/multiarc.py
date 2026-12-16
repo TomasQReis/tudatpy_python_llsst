@@ -124,6 +124,7 @@ def log_residuals_and_cost(
     iteration: int, 
     estimateOutput: EstimationOutput | None= None,
     estimateInput: EstimationInput | None= None,
+    columnNames: list[ str ]= [ "iter", "nRes", "sumResSq", "cost" ],
     fmt: str = "%26.17e",
     resSumSqrd: float | None= None,
     resNum: int | None = None,
@@ -147,7 +148,6 @@ def log_residuals_and_cost(
 
 
     columnFmts  = [ "%5d", "%10d", fmt, fmt ]
-    columnNames = [ "iter", "nRes", "sumResSq", "cost" ]
     
     with open( filePath, "a" ) as file:
         # Writes header aligned with the columns.
@@ -237,7 +237,7 @@ class multiArcEstimator( ): # =================================================
     def __init__(
         self, 
         inputData: yamlInput,
-        setDir: str,
+        dayDir: str,
         runDir: str | None= None,               
     ) -> None: 
 
@@ -249,10 +249,10 @@ class multiArcEstimator( ): # =================================================
 
         if not runDir:
             self.runDir = make_folder(
-                path= setDir,
+                path= dayDir,
                 prefix= MULTIARCRUN,
                 number= get_highest_folder(
-                    path= setDir,
+                    path= dayDir,
                     prefix= MULTIARCRUN
                 ) + 1
             )
@@ -482,6 +482,7 @@ class multiArcEstimator( ): # =================================================
         # Save propagation and harmonics. 
         if save: 
             self.envReal.save_per_arc_propagation( runDir= self.runDir )
+            
             self.save_environment_harmonics( env= self.envReal, runDir= self.runDir,
                 nameCsv= 'real_harmonics.csv', nameMap= 'real_harmonics_map.png' 
                 )
@@ -817,7 +818,7 @@ class multiArcEstimator( ): # =================================================
         # Create new estimated harmonics. 
         estHarmsNew = harmonicsClass.from_flat_arr(
             flatArr= estHarmsNewArr,
-            degree= estHarms.harmonicsDegree,
+            degree= estHarms.maxDegree,
             gravityParameter= estHarms.gravityParameter,
             referenceRadius= estHarms.referenceRadius  
         )
@@ -1083,7 +1084,8 @@ class multiArcEstimator( ): # =================================================
                 iteration= self.iteration,
                 resSumSqrd= resCurrent,
                 cost= costCurrent,
-                resNum= resNum 
+                resNum= resNum,
+                columnNames= [ "iter", "nRes", "ResRMS", "cost" ]
             )
 
             # Apply global correction. 
@@ -1465,59 +1467,3 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
                 nRed= nRed, rightRed= rightRed          # Reduced elements
             )
 
-
-
-    
-
-    
-    
-
-
-
-
-
-
-
-
-    def global_solve( self ): pass
-
-        # Take global normal equation elements. 
-
-        # Solve for global parameter correction.
-
-        # Solve for per-arc initial state correction.
-
-        # Return correction and global covariance. 
-
-    def update( self ): pass
-
-        # Update global parameters.
-
-        # Update per-arc initial state parameters. 
-
-        # Check convergence.
-
-
-
-
-    def initial_states_apriori( 
-        self,
-        positionSigma: float= 1e6,
-        velocitySigma: float= 1.0
-        ):
-
-        # Repeated set of initial state diagonal values.
-        posDiag = [ 1/positionSigma**2 ] * 3
-        velDiag = [ 1/velocitySigma**2 ] * 3
-        posDiag.extend( velDiag )
-
-        posVelDiag = np.array( posDiag )
-
-        # Number of arcs and spacecraft for initial state values. 
-        stateTiles = len( self.envRef.spacecrafts ) * self.envRef.arcNumber  
-        stateDiag = np.tile( A= posVelDiag, reps= stateTiles )
-
-        self.arcAprioriCovMatx= np.diag( stateDiag )
-
-
-    

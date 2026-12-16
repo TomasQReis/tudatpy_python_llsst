@@ -33,7 +33,7 @@ def make_test_harmonics(
         sinCoeffs= sinCoeffs,
         gravityParameter= gravityParameter,
         referenceRadius= referenceRadius,
-        harmonicsDegree= degree,
+        maxDegree= degree,
     )
     return harmonics
 
@@ -55,7 +55,7 @@ class fromDifferenceTests ( unittest.TestCase ):
 
         np.testing.assert_allclose( result.cosCoeffs, expectedCos )
         np.testing.assert_allclose( result.sinCoeffs, expectedSin )
-        self.assertEqual( result.harmonicsDegree, 3 )
+        self.assertEqual( result.maxDegree, 3 )
 
     # NOTE: MADE BY AI.
     def test_self_lower_degree( self ):
@@ -71,7 +71,7 @@ class fromDifferenceTests ( unittest.TestCase ):
 
         np.testing.assert_allclose( result.cosCoeffs, expectedCos )
         np.testing.assert_allclose( result.sinCoeffs, expectedSin )
-        self.assertEqual( result.harmonicsDegree, 2 )
+        self.assertEqual( result.maxDegree, 2 )
 
     # NOTE: MADE BY AI.
     def test_self_higher_degree( self ):
@@ -86,7 +86,7 @@ class fromDifferenceTests ( unittest.TestCase ):
 
         np.testing.assert_allclose( result.cosCoeffs, expectedCos )
         np.testing.assert_allclose( result.sinCoeffs, expectedSin )
-        self.assertEqual( result.harmonicsDegree, 2 )
+        self.assertEqual( result.maxDegree, 2 )
 
     # NOTE: MADE BY AI.
     def test_difference_with_itself_is_zero( self ):
