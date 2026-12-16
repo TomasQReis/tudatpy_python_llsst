@@ -218,132 +218,6 @@ def get_flags( filePath: str, starter: str= '#- ', flags: list[ str ]= ['FCORRMA
 
 
 ### CORRELATION MATRIX FUNCTIONS. 
-def get_correlation(
-    covArr: NDArray
-) -> NDArray :
-
-    # Individual standard deviations. 
-    sigma = np.sqrt( np.diag( covArr ) )
-    # Matrix of sigma products matching covArr.
-    sigmaArr = np.outer( sigma, sigma )
-    # Correlation matrix.
-    corrArr = covArr / sigmaArr
-
-    #Quick validity check. 
-    assert np.allclose( np.diag( corrArr ), 1.0 )
-
-    return corrArr
-    
-def get_harmonic_ticks(
-    degree: int,
-    fmt: str= 'raw',
-    markedDegrees: NDArray | None= None
-):
-    # Marked degrees defaults to none. 
-    if not markedDegrees:
-        markedDegrees = np.arange( 2, degree + 1, 1 )
-
-    # Number of cosine coefficients. 
-    nCos, _ = get_coefficient_index( degree ) 
-
-    # NOTE: Needs changing if arrangement of coefficients is altered. 
-    positions, labels = [], []
-    match fmt:
-        case 'raw': 
-            for n in markedDegrees:
-                cosBefore, _ = get_coefficient_index( n - 1 )     # C coefficients of degrees 2..n-1
-                positions.append( cosBefore )
-                labels.append( f'C{n}' )
-            for n in markedDegrees:
-                _, sinBefore = get_coefficient_index( n - 1 )     # S coefficients of degrees 2..n-1
-                positions.append( nCos + sinBefore )
-                labels.append( f'S{n}' )
-        case 'per_deg':
-            degBefore = 0
-            for n in markedDegrees:
-                # Indices for start of degrees. 
-                cosBefore, sinBefore = get_coefficient_index( n - 1 )
-                degBefore = sum( [ cosBefore, sinBefore ] )
-                # Positions and labels.  
-                positions.append( degBefore )
-                labels.append( f'C{n}' )
-                positions.append( degBefore + n+1 )
-                labels.append( f'S{n}' )
-
-                degBefore = sum( [ cosBefore, sinBefore ] )
-        case _: 
-            raise ValueError(
-                f'Format not recognized. Should be "raw" or "per_deg". Got: {fmt}'
-            )
-
-    return positions, labels
-
-def plot_harmonics_correlation_per_degree(
-    corrArr: NDArray,
-    filePath: str,
-    degree: int,
-    markedDegrees: NDArray | None= None,
-    title: str= 'Correlation Matrix',
-    save: bool= False,
-    show: bool= False
-):
-    # Rearrange raw correlation array. 
-    order, _ = get_per_degree_index( degree= degree )
-    newCorr = corrArr[ np.ix_( order, order ) ]
-
-    plot_harmonics_correlation(
-        corrArr= newCorr,
-        filePath= filePath,
-        degree= degree,
-        markedDegrees= markedDegrees,
-        title= title,
-        save= save,
-        show= show,
-        fmt= 'per_deg'
-    )
-     
-def plot_harmonics_correlation( 
-    corrArr: NDArray,
-    filePath: str,
-    degree: int,
-    markedDegrees: NDArray | None= None,
-    title: str= 'Correlation Matrix',
-    fmt: str= 'raw',
-    save: bool= False,
-    show: bool= False
-    ):
-
-    size = np.shape( corrArr )[0]
-
-    fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
-
-    mesh = ax.pcolormesh( 
-        np.arange( 0, size+1, 1 ), np.arange( 0, size+1, 1 ), 
-        np.abs( corrArr ), cmap= "RdYlGn", vmin= 0, vmax= 1, shading= "auto" )
-    
-    fig.colorbar( mesh, ax= ax, label= "Correlation [-]" )
-
-    # Degree markers on both axes.
-    positions, labels = get_harmonic_ticks(
-        degree= degree, 
-        markedDegrees= markedDegrees,
-        fmt= fmt )
-    ax.set_xticks( positions, labels, rotation= 90, fontsize= 7 )
-    ax.set_yticks( positions, labels, fontsize= 7 )
-    
-
-    # Labels
-    ax.set_xlabel( "Estimated Parameter Index" )
-    ax.set_ylabel( "Estimated Parameter Index" )
-
-    # Aspect ratio and title
-    ax.set_aspect( "equal" )
-    ax.set_title( title )
-
-    if save: fig.savefig( fname= filePath )
-    if show: plt.show()
-
-    plt.close()
 
 # TODO: Maybe deprecated. 
 def load_correlation( 
@@ -376,7 +250,217 @@ def load_correlation(
 
 
 
+class rmsPlotter(): 
+    def __init__(
+        self,
+        runDir: str
+        ) -> None:
 
+        self.runDir = runDir
+
+        self.dataKeys : list[ str ]
+        self.data : dict
+
+    def load_data(self) -> None : pass
+
+    def plot_single_rms(
+        self,
+        dataKey: str,
+    ): 
+
+        xVals = None
+        
+
+        
+
+
+
+class correlationPlotter():
+
+    def __init__(
+        self,
+        runDir: str,
+        ) -> None:
+        self.runDir = runDir 
+
+    def load_correlation(
+        self,
+        splitCov: bool= True,
+        degree: int | None= None, 
+        covArr: NDArray | None= None
+        ) -> None :
+
+        if not degree:
+            # Degree from last element of estimated harmonics degree col.
+            self.degree = int( np.loadtxt( 
+                self.runDir + GLOBALBESTHARMS, delimiter= ",",
+                skiprows= 1,
+                )[ -1,0 ] )
+            assert isinstance( self.degree, int )
+
+        # TODO: Add other global covariance keys as they are added.
+        if splitCov: covKey = [KEYHARMCOV]; corrDict = {}
+        else: covKey = KEYBESTCOV
+
+        
+        for key in covKey:
+            # If no input covariance matrix... 
+            if not covArr:
+                # Iterates through keys. 
+                covArr = np.load(
+                    file= self.runDir + GLOBALBEST
+                )[ key ]
+
+                assert isinstance( covArr, np.ndarray )
+
+            # Individual standard deviations. 
+            sigma = np.sqrt( np.diag( covArr ) )
+            # Matrix of sigma products matching covArr.
+            sigmaArr = np.outer( sigma, sigma )
+            # Correlation matrix.
+            corrArr = covArr / sigmaArr
+
+            #Quick validity check. 
+            assert np.allclose( np.diag( corrArr ), 1.0 )
+
+            corrDict[ key ] = corrArr
+
+        self.corrDict = corrDict
+        
+    def get_harmonic_ticks(
+        self,
+        degree: int,
+        fmt: str= 'raw',
+        markedDegrees: NDArray | None= None
+    ):
+        """Returns axis tick positions and labels marking where the C and S
+        coefficients of each degree start in a harmonics coefficient vector.
+        NOTE: Assumes an order-up-to-degree coefficient list (maxDegree = maxOrder).
+
+        Args:
+        - degree (int): Maximum degree of the estimated harmonics coefficients.
+        - fmt (str): Coefficient arrangement of the vector being plotted.
+            - 'raw': tudat ordering, all C coefficients first, then all S
+              (C20..CNN, S21..SNN).
+            - 'per_deg': grouped by degree, C then S for each degree
+              (C20..C22, S21..S22, C30..C33, S31..S33, ...).
+        - markedDegrees (NDArray | None): Degrees to place ticks at. Defaults to
+          every degree from 2 up to `degree`.
+
+        Returns:
+        - positions (list[int]): Index of the first coefficient of each marked block.
+        - labels (list[str]): Tick label per position, e.g. 'C3' or 'S3'.
+
+        Example (degree=3):
+        - fmt='raw'     -> [0, 3, 7, 9], ['C2', 'C3', 'S2', 'S3']
+        - fmt='per_deg' -> [0, 3, 5, 9], ['C2', 'S2', 'C3', 'S3']"""
+        # Marked degrees defaults to none.
+        if markedDegrees is None:
+            markedDegrees = np.arange( 2, degree + 1, 1 )
+
+        # Number of cosine coefficients. 
+        nCos, _ = get_coefficient_index( degree ) 
+
+        # NOTE: Needs changing if arrangement of coefficients is altered. 
+        positions, labels = [], []
+        match fmt:
+            case 'raw': 
+                for n in markedDegrees:
+                    cosBefore, _ = get_coefficient_index( n - 1 )     # C coefficients of degrees 2..n-1
+                    positions.append( cosBefore )
+                    labels.append( f'C{n}' )
+                for n in markedDegrees:
+                    _, sinBefore = get_coefficient_index( n - 1 )     # S coefficients of degrees 2..n-1
+                    positions.append( nCos + sinBefore )
+                    labels.append( f'S{n}' )
+            case 'per_deg':
+                degBefore = 0
+                for n in markedDegrees:
+                    # Indices for start of degrees. 
+                    cosBefore, sinBefore = get_coefficient_index( n - 1 )
+                    degBefore = sum( [ cosBefore, sinBefore ] )
+                    # Positions and labels.  
+                    positions.append( degBefore )
+                    labels.append( f'C{n}' )
+                    positions.append( degBefore + n+1 )
+                    labels.append( f'S{n}' )
+            case _: 
+                raise ValueError(
+                    f'Format not recognized. Should be "raw" or "per_deg". Got: {fmt}'
+                )
+
+        return positions, labels
+
+    def plot_harmonics_correlation_per_degree(
+        self,
+        corrKey: str,
+        markedDegrees: NDArray | None= None,
+        title: str= 'Correlation Matrix',
+        save: bool= False,
+        show: bool= False
+    ):
+        corrArr = self.corrDict[ corrKey ]
+        
+        # Rearrange raw correlation array. 
+        order, _ = get_per_degree_index( degree= self.degree )
+        newCorr = corrArr[ np.ix_( order, order ) ]
+
+        self.plot_harmonics_correlation(
+            corrKey= corrKey,
+            corrArr= newCorr,
+            markedDegrees= markedDegrees,
+            title= title,
+            save= save,
+            show= show,
+            fmt= 'per_deg'
+        )
+        
+    def plot_harmonics_correlation( 
+        self,
+        corrKey: str,
+        corrArr: NDArray | None= None,
+        markedDegrees: NDArray | None= None,
+        title: str= 'Correlation Matrix',
+        fmt: str= 'raw',
+        save: bool= False,
+        show: bool= False
+        ):
+
+        if corrArr is None:
+            corrArr = self.corrDict[ corrKey ]
+        assert isinstance( corrArr, np.ndarray )
+
+        size = np.shape( corrArr )[0]
+
+        fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
+
+        mesh = ax.pcolormesh( 
+            np.arange( 0, size+1, 1 ), np.arange( 0, size+1, 1 ), 
+            np.abs( corrArr ), cmap= "RdYlGn", vmin= 0, vmax= 1, shading= "auto" )
+        
+        fig.colorbar( mesh, ax= ax, label= "Correlation [-]" )
+
+        # Degree markers on both axes.
+        positions, labels = self.get_harmonic_ticks(
+            degree= self.degree, 
+            markedDegrees= markedDegrees,
+            fmt= fmt )
+        ax.set_xticks( positions, labels, rotation= 90, fontsize= 7 )
+        ax.set_yticks( positions, labels, fontsize= 7 )
+        
+
+        # Labels
+        ax.set_xlabel( "Harmonic Coefficient of Degree" )
+        ax.set_ylabel( "Harmonic Coefficient of Degree" )
+
+        # Aspect ratio and title
+        ax.set_aspect( "equal" )
+        ax.set_title( title )
+
+        if save: fig.savefig( fname= self.runDir )
+        if show: plt.show()
+
+        plt.close()
 
 
 class observationPlotter():

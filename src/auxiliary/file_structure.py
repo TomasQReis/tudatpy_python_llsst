@@ -21,7 +21,7 @@ REFHARMONICS        = 'reference_harmonics.csv'
 ESTHARMONICS        = 'estimated_harmonics_'
 GLOBALCOV           = 'covariance_'
 GLOBALRESIDUALS     = 'global_resids.csv'
-GLOBALBEST          = 'best_iteration'
+GLOBALBEST          = 'best_iteration.npz'
 GLOBALBESTHARMS     = 'best_harmonics.csv'
 
 # Log files
