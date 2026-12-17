@@ -2,6 +2,8 @@
 # of results. 
 
 ### Library imports
+from typing import Any
+
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.figure as fig
@@ -15,9 +17,9 @@ from tudatpy.dynamics.propagation import \
 from tudatpy.util import result2array
 
 ### Local imports. 
-from src.environment.harmonics_class import \
-    get_coefficient_index, get_per_degree_index
+from src.environment.harmonics_class import *
 from src.auxiliary.file_structure import *
+from src.visualization.plotting import *
 
 
 ### File paths. 
@@ -216,6 +218,34 @@ def get_flags( filePath: str, starter: str= '#- ', flags: list[ str ]= ['FCORRMA
         raise ValueError( f"No data found for flags in {filePath}" )
     return flagsVals
 
+def load_harmonics_data(
+    runDir: str
+    ) -> tuple[ list[ harmonicsClass ], list[ str ] ]: 
+
+    # Load real harmonics.
+    realHarms = harmonicsClass.from_file( 
+        filePath= runDir + REALHARMONICS )
+    # Load estimated harmonics.
+    estdHarms = harmonicsClass.from_file(
+        filePath= runDir + GLOBALBESTHARMS )
+    # Load reference harmonics.
+    refrHarms = harmonicsClass.from_file(
+        filePath= runDir + ITERATIONHISTORY + ESTHARMONICS + '000.csv'
+    )
+
+    # Make estimate error harmonics.
+    estdError = realHarms.from_difference( estdHarms )
+    # Reference error.
+    refrError = realHarms.from_difference( refrHarms )
+
+    harmsList = [ realHarms, estdHarms, refrHarms, estdError, refrError ]
+    keysList  = [ 'Real Field', 'Estimated Field', 'Reference Field',
+                  'Estimate Error', 'Reference Error' ]
+
+    return harmsList, keysList
+
+
+
 
 ### CORRELATION MATRIX FUNCTIONS. 
 
@@ -258,22 +288,185 @@ class rmsPlotter():
 
         self.runDir = runDir
 
-        self.dataKeys : list[ str ]
-        self.data : dict
+        self.dataKeys : list[ str ] | None = None
+        self.data : dict | None = None
 
+        self.plotKeys = []
+        self.scatterKeys = []
+
+    def check_data( self ) -> None:
+        if self.data is None:
+            self.load_data()
+
+
+    # Defined by subclass. 
     def load_data(self) -> None : pass
-
+    # Defined by subclass.  
+    def get_rms( self, dataKeys: str | None= None 
+        ) -> tuple[ NDArray, NDArray ]: raise NotImplementedError( 
+            f"{type( self ).__name__} must implement get_rms()" )
+    
     def plot_single_rms(
         self,
         dataKey: str,
-    ): 
-
-        xVals = None
+        xAxisLabel: str,
+        yAxisLabel: str,
+        title: str= 'RMS Plot',
+        yScale: str= 'log',
+        show: bool= False,
+        save: bool= False,
+        path: str | None= None,
+        name: str= 'rms_plot.png'
+    ) -> None :
+        """
+        Plots the RMS history of a single data entry. The data key is used as
+        the plot label.
+        Args:
+            dataKey (str): key of the data entry to plot, passed to get_rms.
+            xAxisLabel (str): label of the x axis.
+            yAxisLabel (str): label of the y axis.
+            title (str): title of the plot. Defaults to 'RMS Plot'.
+            yScale (str): scale of the y axis (e.g. 'log', 'linear'). Defaults to 'log'.
+            show (bool): whether to show the plot. Defaults to False.
+            save (bool): whether to save the plot to file. Defaults to False.
+            path (str | None): directory to save the plot in. Defaults to None.
+            name (str): file name of the saved plot. Defaults to 'rms_plot.png'.
+        Returns:
+            None
+        """
         
-
+        self.check_data()
+        if path is None: path = self.runDir
         
+        xVals, yVals = self.get_rms( dataKey )
+        # Assumes dataKey is plot label. 
+        xDict = {dataKey: xVals}
+        yDict = {dataKey: yVals}
+
+        generalized_plot_2d(
+            title= title,
+            xDict= xDict,
+            yDict= yDict,
+            xAxisLabel= xAxisLabel,
+            yAxisLabel= yAxisLabel,
+            yScale= yScale,
+            save= save,
+            show= show,
+            path= path,
+            name= name
+        )
+
+        plt.close()
+        
+    def plot_multi_rms( 
+        self,
+        xAxisLabel: str,
+        yAxisLabel: str= 'RMS',
+        title: str= 'RMS Plot',
+        yScale: str= 'log',
+        show: bool= False,
+        save: bool= False,
+        path: str | None= None,
+        name: str= 'rms_plot.png',
+        ):
+        """
+        Plots the RMS histories of several data entries in a single figure.
+        Each data key is used as the label of its line.
+
+        Args:
+            xAxisLabel (str): label of the x axis.
+            yAxisLabel (str): label of the y axis.
+            title (str): title of the plot. Defaults to 'RMS Plot'.
+            yScale (str): scale of the y axis (e.g. 'log', 'linear'). Defaults to 'log'.
+            show (bool): whether to show the plot. Defaults to False.
+            save (bool): whether to save the plot to file. Defaults to False.
+            path (str | None): directory to save the plot in. Defaults to None.
+            name (str): file name of the saved plot. Defaults to 'rms_plot.png'.
+            dataKeys (list[str] | None): keys of the data entries to plot. If None,
+                all keys in self.dataKeys are plotted. Defaults to None.
+        
+        Returns:
+            None
+        """
+        self.check_data()
+        
+        # If no given keys iterates through all available as line plots. 
+        if not self.plotKeys and not self.scatterKeys:
+            assert self.dataKeys is not None
+            self.plotKeys = self.dataKeys
+        if path is None: path = self.runDir
+
+        graph = graph_2d()
+
+        graph.make_figs_axes()
+
+        graph.set_plot_title( title )
+        graph.set_axis_labels( xAxisLabel, yAxisLabel )
+        graph.set_axis_scale( yScale= yScale )
+        graph.set_axis_grid()
+
+        if self.plotKeys:
+            for key in self.plotKeys:
+                # Calculates each rms from data. 
+                xVals, rmsVals = self.get_rms( key )
+                # Adds plot for each key.
+                graph.add_lineplot(
+                    xVals= xVals,
+                    yVals= rmsVals,
+                    label= key
+                )
+        if self.scatterKeys is not None:
+            # Same process but for satterplots. 
+            for key in self.scatterKeys:
+                xVals, rmsVals = self.get_rms( key )
+                graph.add_scatterplot(
+                    xVals= xVals,
+                    yVals= rmsVals,
+                    label= key
+                )
+
+        graph.set_axis_legend()
+        graph.plot(
+            show= show,
+            save= save,
+            path= path,
+            fileName= name
+        )
+        graph.close()
 
 
+class harmonicsRmsPlotter( rmsPlotter ):
+
+    def load_data(self) -> None:
+
+        self.data = {}
+        self.dataKeys = []
+        
+        # Keys for reference. 
+        # [ 'Real Field', 'Estimated Field', 'Reference Field', 
+        #   'Estimate Error', 'Reference Error' ]
+        harmsList, self.dataKeys = load_harmonics_data( 
+            runDir= self.runDir )
+        
+        for harmonics, key in zip( harmsList, self.dataKeys ):
+            self.data[ key ] = harmonics
+
+        self.plotKeys = [ 'Real Field', 'Reference Error' ]
+        self.scatterKeys = [ 'Estimated Field', 'Estimate Error' ]
+
+    def get_rms(
+        self, 
+        dataKey: str
+        ) -> tuple[ NDArray | None, NDArray | None ]:
+
+        assert self.data is not None
+        
+        assert isinstance( self.data[ dataKey ], harmonicsClass )
+        degrees, rms = self.data[ dataKey ].rms_per_degree()
+
+        return degrees, rms
+
+    
 
 class correlationPlotter():
 
