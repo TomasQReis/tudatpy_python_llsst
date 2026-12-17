@@ -1,7 +1,8 @@
 ### External library imports.
 from matplotlib import pyplot as plt
-from matplotlib import figure, axes
 from numpy.typing import NDArray
+from matplotlib.figure import Figure
+from matplotlib.axes import Axes
 import numpy as np
 
 ### Internal library imports. 
@@ -11,7 +12,8 @@ from src.bodies.bodies import spacecraft
 from tudatpy.util import result2array
 
 lineStyles = ["-", "--", "-.", ":"]
-lineColors = ['tab:blue', 'tab:orange', 'tab:green', 'tab:red', 'tab:purple', 'tab:brown']
+colors = ['tab:blue', 'tab:orange', 'tab:green', 'tab:red', 'tab:purple', 'tab:brown']
+markerStyles = ['.', '1', '+', 'X', 'P', '*']
 
 def trajectory_plot_3d( 
         spacecrafts: list[spacecraft],
@@ -52,19 +54,27 @@ def trajectory_plot_3d(
     plt.show()
 
 def generalized_plot_2d(
-        yVariables: dict,
-        xVariables: dict,
         title: str,
+        yDict: dict,
+        xDict: dict,
         xAxisLabel: str,
         yAxisLabel: str,
         yScale: str= 'linear',
-        save: bool= True,
-        filePath: str= '',
+        xScale: str= 'linear',
+        save: bool= False,
         show: bool= False,
-
+        path: str | None= None,
+        name: str | None= None,
         secondaryAxisKeys: list = None, # type: ignore
         secondaryAxisLabel: str = None, # type: ignore
-):
+) -> tuple[ Figure, Axes ]:
+
+    if path is None: 
+        print( "WARNING: No path given, defaulting to local.")
+        path = '/'
+    if name is None:
+        print( "WARNING: No name given, defaulting to 'plot.png'")
+        name = 'plot.png'
 
     if secondaryAxisKeys is None:
         secondaryAxisKeys = []
@@ -81,15 +91,15 @@ def generalized_plot_2d(
     i = 0
 
     # Iterates through data dictionaries and plots.  
-    for key, data in yVariables.items():
+    for key, data in yDict.items():
         targetAx = ax2 if key in secondaryAxisKeys else ax
-        assert isinstance( targetAx, axes.Axes )
+        assert isinstance( targetAx, Axes )
         targetAx.plot(
-            xVariables[key],
+            xDict[key],
             data,
             label=key,
             linestyle=lineStyles[i % len(lineStyles)],
-            color=lineColors[i % len(lineColors)]
+            color=colors[i % len(colors)]
         )
         i += 1
 
@@ -97,7 +107,10 @@ def generalized_plot_2d(
     ax.legend()
     ax.set_xlabel(xAxisLabel)
     ax.set_ylabel(yAxisLabel)
+    # Scale axes. 
+    ax.set_xscale(xScale)
     ax.set_yscale(yScale)
+    # Secondary y-axis label if it exists. 
     if ax2 is not None:
         ax2.set_ylabel(secondaryAxisLabel)
 
@@ -113,7 +126,229 @@ def generalized_plot_2d(
     
     fig.tight_layout()
 
-    if save: fig.savefig( fname= filePath )
+    if save: fig.savefig( fname= path + name )
     if show: plt.show()
 
-    plt.close( fig ) 
+    return fig, ax
+
+class graph_2d():
+
+    def __init__(
+        self,
+    ) -> None: 
+
+        # Count for indexing linestyles, colors etc.
+        self.plotCount = {}
+        self.scatterCount = {}
+
+    def make_figs_axes(
+        self,
+        rows: int= 1,
+        cols: int= 1,
+        figSize: tuple[ float, float ] = ( 18.0 , 9.0 )
+    ) -> None:
+
+        self.fig, self.axes = plt.subplots( 
+            rows, cols, figsize= figSize, layout= "constrained" )
+
+        if np.ndim( self.axes ) > 0:
+            for row in range( rows ): 
+                for col in range( cols ):
+                    self.plotCount[ ( row, col ) ] = 0
+                    self.scatterCount[ ( row, col ) ] = 0
+        else: 
+            self.plotCount[ (0,0) ] = 0
+            self.scatterCount[ (0,0) ] = 0
+
+
+    def check_row_col_index( self, axRow, axCol ) -> None:
+
+        # If single plot, skip the check. 
+        if np.ndim( self.axes ) == 0: return
+        # If an array of axes checks row and columns. 
+        if axRow > np.shape( self.axes )[0] or axRow < 0: 
+            raise ValueError(
+                f"Indexed row plot not available. Got: { axRow }.\n"
+                f"Shape: { np.shape( self.axes ) }"
+            )
+        if axCol > np.shape( self.axes )[1] or axCol < 0: 
+            raise ValueError(
+                f"Indexed row plot not available. Got: { axRow }.\n"
+                f"Shape: { np.shape( self.axes ) }"
+            )
+
+    def set_axis_labels(
+        self,
+        xAxisLabel: str,
+        yAxisLabel: str,
+        axRow: int= 0,
+        axCol: int= 0,
+    ):
+        self.check_row_col_index( axRow, axCol )
+
+        if np.ndim( self.axes ) == 0:
+            self.axes.set_xlabel( xAxisLabel )
+            self.axes.set_ylabel( yAxisLabel )
+        else:
+            self.axes[ axRow, axCol ].set_xlabel( xAxisLabel )
+            self.axes[ axRow, axCol ].set_ylabel( yAxisLabel )
+
+    def set_plot_title(
+        self,
+        plotTitle: str,
+        axRow: int= 0,
+        axCol: int= 0,
+    ):
+
+        self.check_row_col_index( axRow, axCol )
+
+        # If single plot sets as overall title. 
+        if np.ndim( self.axes ) == 0:
+            self.fig.suptitle( plotTitle )
+        else:
+            self.axes[ axRow, axCol ].set_title( plotTitle )
+
+    def set_axis_scale(
+        self,
+        xScale: str= 'linear',
+        yScale: str= 'linear',
+        axRow: int= 0,
+        axCol: int= 0,
+    ):
+        self.check_row_col_index( axRow, axCol )
+
+        if np.ndim( self.axes ) == 0:
+            self.axes.set_xscale( xScale )
+            self.axes.set_yscale( yScale )
+        else: 
+            self.axes[ axRow, axCol ].set_xscale( xScale )
+            self.axes[ axRow, axCol ].set_yscale( yScale )
+    
+    def set_axis_grid(
+        self,
+        axRow: int= 0,
+        axCol: int= 0,
+    ):  
+        self.check_row_col_index( axRow, axCol )
+
+        if np.ndim( self.axes ) == 0:
+            self.axes.grid()
+        else:
+            self.axes[ axRow, axCol ].grid()
+
+    def set_axis_legend(
+        self,
+        axRow: int= 0,
+        axCol: int= 0,
+    ):
+
+        self.check_row_col_index( axRow, axCol )
+
+        if np.ndim( self.axes ) == 0:
+            self.axes.legend()
+        else:
+            self.axes[ axRow, axCol ].legend()
+
+    def add_lineplot(
+        self,
+        xVals: NDArray | list[ float ],
+        yVals: NDArray | list[ float ],
+        label: str | None= None,
+        axRow: int= 0,
+        axCol: int= 0,
+    )-> None:
+        self.check_row_col_index( axRow, axCol )
+
+        if np.ndim( self.axes ) == 0:
+            # Sets row and col to zero for count. 
+            axRow, axCol = 0, 0
+            # Color count
+            colorCount = self.scatterCount[( axRow, axCol)] + \
+                self.plotCount[( axRow, axCol )]
+            self.axes.plot(
+                xVals,
+                yVals,
+                label= label,
+                linestyle= lineStyles[self.plotCount[(0,0)] % len(lineStyles)],
+                color= colors[colorCount % len(colors)]
+            )
+        else:
+            # Color count
+            colorCount = self.scatterCount[( axRow, axCol)] + \
+                self.plotCount[( axRow, axCol )]
+            self.axes[ axRow, axCol ].plot(
+                xVals,
+                yVals,
+                label= label,
+                linestyle= lineStyles[
+                    self.plotCount[(axRow, axCol)] % len(lineStyles)],
+                color= colors[ colorCount % len(colors)]
+            )
+
+        self.plotCount[(axRow, axCol)] += 1
+
+    def add_scatterplot(
+        self,
+        xVals: NDArray | list[ float ],
+        yVals: NDArray | list[ float ],
+        label: str | None= None,
+        axRow: int= 0,
+        axCol: int= 0,
+    ) -> None:
+
+        self.check_row_col_index( axRow, axCol )
+
+        # Adds scatter plot to indicated subplot ( Overall if single plot )
+        if np.ndim( self.axes ) == 0:
+            # Sets row and col to zero for count. 
+            axRow, axCol = 0, 0
+            # Color count
+            colorCount = self.scatterCount[( axRow, axCol)] + \
+                self.plotCount[( axRow, axCol )]
+            self.axes.scatter(
+                xVals,
+                yVals,
+                label= label,
+                marker= markerStyles[
+                    self.scatterCount[( axRow, axCol)] % len(markerStyles)],
+                color= colors[ colorCount % len(colors) ]
+            )
+        else:
+            colorCount = self.scatterCount[( axRow, axCol)] + \
+                self.plotCount[( axRow, axCol )]
+            self.axes[ axRow, axCol ].scatter(
+                xVals,
+                yVals,
+                label= label,
+                marker= markerStyles[
+                    self.scatterCount[(axRow, axCol)] % len(markerStyles)],
+                color= colors[ colorCount % len(colors) ]
+            )
+
+        # Increase scatter plot count on that axis. 
+        self.scatterCount[(axRow, axCol)] += 1
+
+
+    def plot(
+        self,
+        show: bool= False,
+        save: bool= False,
+        path: str | None= None,
+        fileName: str | None = None,
+        dpi: float | str = 'figure'
+    ):
+
+        if save: 
+            if path is None: raise ValueError(
+                f"No save path given." )
+            if fileName is None: raise ValueError(
+                f"No filename given." )
+
+            self.fig.savefig(
+                fname= path + fileName,
+                dpi= dpi
+            )
+
+        if show: plt.show()
+
+    def close( self ) -> None: plt.close( self.fig )
