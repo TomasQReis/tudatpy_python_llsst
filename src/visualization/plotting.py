@@ -160,7 +160,6 @@ class graph_2d():
             self.plotCount[ (0,0) ] = 0
             self.scatterCount[ (0,0) ] = 0
 
-
     def check_row_col_index( self, axRow, axCol ) -> None:
 
         # If single plot, skip the check. 

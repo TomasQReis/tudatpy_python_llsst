@@ -196,7 +196,7 @@ def get_position_index(
     
     return latIdx.astype( int ) , lonIdx.astype( int ) , nLat, nLon
 
-
+# TODO: Maybe deprecated. 
 def get_flags( filePath: str, starter: str= '#- ', flags: list[ str ]= ['FCORRMATX']):
 
     # TODO: Make this output a dictionary with flag keys and values. 
@@ -217,6 +217,8 @@ def get_flags( filePath: str, starter: str= '#- ', flags: list[ str ]= ['FCORRMA
     if not flagsVals:
         raise ValueError( f"No data found for flags in {filePath}" )
     return flagsVals
+
+
 
 def load_harmonics_data(
     runDir: str
@@ -247,37 +249,6 @@ def load_harmonics_data(
 
 
 
-### CORRELATION MATRIX FUNCTIONS. 
-
-# TODO: Maybe deprecated. 
-def load_correlation( 
-        self, 
-        corrFile: str= CORRMATXFILE,
-        corrSymm: bool= True
-    ) -> None:
-
-    # Correlation matrix file. 
-    corrFilePath = self.runDir + corrFile + '.npz'
-
-    # Load data. 
-    data = np.load( corrFilePath )
-
-    # If full correlation matrix, skip symmetry. 
-    if not corrSymm:
-        # Load full matrix. 
-        self.size = data[ 'size' ]
-        self.fullMatx = data[ 'halfMatx' ]
-    else: 
-        # Load size. 
-        self.size = data[ 'size' ]
-
-        # Row and column indices for half matrix. 
-        rows, cols = np.triu_indices( self.size )
-
-        self.fullMatx = np.zeros( (self.size, self.size) )
-        self.fullMatx[ rows, cols ] = data[ 'halfMatx' ]
-        self.fullMatx[ cols, rows ] = data[ 'halfMatx' ]
-
 
 
 class rmsPlotter(): 
@@ -297,8 +268,6 @@ class rmsPlotter():
     def check_data( self ) -> None:
         if self.data is None:
             self.load_data()
-
-
     # Defined by subclass. 
     def load_data(self) -> None : pass
     # Defined by subclass.  
@@ -338,25 +307,33 @@ class rmsPlotter():
         self.check_data()
         if path is None: path = self.runDir
         
-        xVals, yVals = self.get_rms( dataKey )
-        # Assumes dataKey is plot label. 
-        xDict = {dataKey: xVals}
-        yDict = {dataKey: yVals}
+        xVals, rmsVals = self.get_rms( dataKey )
 
-        generalized_plot_2d(
-            title= title,
-            xDict= xDict,
-            yDict= yDict,
-            xAxisLabel= xAxisLabel,
-            yAxisLabel= yAxisLabel,
-            yScale= yScale,
-            save= save,
-            show= show,
-            path= path,
-            name= name
+        graph = graph_2d()
+
+        graph.make_figs_axes()
+        
+        graph.set_plot_title( title )
+        graph.set_axis_labels( xAxisLabel, yAxisLabel )
+        graph.set_axis_scale( yScale= yScale )
+        graph.set_axis_grid()
+
+        graph.add_lineplot(
+            xVals= xVals,
+            yVals= rmsVals,
+            label= dataKey,
         )
 
-        plt.close()
+        graph.set_axis_legend()
+
+        graph.plot(
+            show= show,
+            save= save,
+            path= path,
+            fileName= name
+        )
+        
+        graph.close()
         
     def plot_multi_rms( 
         self,
@@ -466,7 +443,6 @@ class harmonicsRmsPlotter( rmsPlotter ):
 
         return degrees, rms
 
-    
 
 class correlationPlotter():
 
