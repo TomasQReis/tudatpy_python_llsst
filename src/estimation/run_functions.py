@@ -805,7 +805,7 @@ class runClass ( setClass ):# ==================================================
             self.estimator.estimationOutput.covariance
 
         np.savez(
-            file= self.runPath + GLOBALBEST,
+            file= self.runPath + BESTITER,
             **data
         )
         

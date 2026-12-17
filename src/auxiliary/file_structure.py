@@ -18,14 +18,21 @@ ARCRESIDUALS        = 'arc_resids.csv'
 # Global
 OBSGLOBAL           = 'global_obs'
 REFHARMONICS        = 'reference_harmonics.csv'
-ESTHARMONICS        = 'estimated_harmonics_'
+REFHARMSMAP         = 'reference_anomaly.png'
 GLOBALCOV           = 'covariance_'
 GLOBALRESIDUALS     = 'global_resids.csv'
-GLOBALBEST          = 'best_iteration.npz'
-GLOBALBESTHARMS     = 'best_harmonics.csv'
+
+
+# Estimate results.
+BESTITER            = 'best_iteration.npz'
+BESTHARMS           = 'best_harmonics.csv'
+BESTHARMSMAP        = "estimated_anomaly.png"
+ESTHARMONICS        = 'estimated_harmonics_'
+
 
 # Log files
 MEMORYLOG           = 'memory_log.txt'
+SUMMARYLOG          = 'memory_summary.txt'
 
 # Data keys
 KEYHARMCOV          = 'harmonic_cov'

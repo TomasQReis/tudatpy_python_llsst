@@ -23,11 +23,6 @@ from src.visualization.plotting import *
 
 
 ### File paths. 
-
-# Estimates paths.
-ESTIMATEFILE    = "estimated_harmonics.csv"
-ESTIMATEMAPFILE = "estimated_map.png"
-
 # Noise paths. 
 NOISEVALSFILE   = "noise_values.csv"
 OBSERVATIONSFILE ="observations"
@@ -229,7 +224,7 @@ def load_harmonics_data(
         filePath= runDir + REALHARMONICS )
     # Load estimated harmonics.
     estdHarms = harmonicsClass.from_file(
-        filePath= runDir + GLOBALBESTHARMS )
+        filePath= runDir + BESTHARMS )
     # Load reference harmonics.
     refrHarms = harmonicsClass.from_file(
         filePath= runDir + ITERATIONHISTORY + ESTHARMONICS + '000.csv'
@@ -248,8 +243,148 @@ def load_harmonics_data(
 
 
 
+class gravAnomMapper():
+    def __init__(
+        self,
+        runDir: str,
+        degree: int,
+    ) -> None:
 
+        self.runDir = runDir
+        self.degree = degree
 
+    def load_data( self ) -> None:
+
+        # Loads real, estimated and reference harmonics.
+        self.realHarms = harmonicsClass.from_file( self.runDir + REALHARMONICS )
+        self.realHarms.truncate( self.degree )
+        self.estdHarms = harmonicsClass.from_file( self.runDir + BESTHARMS )
+        self.refrHarms = harmonicsClass.from_file( 
+            self.runDir + ITERATIONHISTORY + ESTHARMONICS + '000.csv' )
+
+    def map_real( 
+        self,
+        title: str= 'Real Gravity Anomaly',
+        show: bool= False,
+        save: bool= False,
+        name: str= REALMAPFILE 
+    ) -> None:
+
+        pyshtoolsClass.from_harmonicsClass( 
+            self.realHarms ).plot_gravity_anomaly(
+                title= title,
+                show= show,
+                save= save,
+                fileDir= self.runDir,
+                fileName= name
+            )
+
+    def map_estimated(
+        self,
+        title: str= 'Estimated Gravity Anomaly',
+        show: bool= False,
+        save: bool= False,
+        name: str= BESTHARMSMAP 
+    ) -> None:
+
+        pyshtoolsClass.from_harmonicsClass( 
+            self.estdHarms ).plot_gravity_anomaly(
+                title= title,
+                show= show,
+                save= save,
+                fileDir= self.runDir,
+                fileName= name
+            )
+
+    def map_reference(
+        self,
+        title: str= 'Reference Gravity Anomaly',
+        show: bool= False,
+        save: bool= False,
+        name: str= REFHARMSMAP 
+    ) -> None:
+
+        pyshtoolsClass.from_harmonicsClass( 
+            self.refrHarms ).plot_gravity_anomaly(
+                title= title,
+                show= show,
+                save= save,
+                fileDir= self.runDir,
+                fileName= name
+            )
+
+    def get_difference(
+        self,
+        difference: str,    
+        relative: str= 'real'
+    ) -> harmonicsClass:
+
+        if difference == relative:
+            raise ValueError(
+                "Same harmonics requested. Difference would be zero."
+            )
+
+        match difference:
+            case 'real': diffHarms = self.realHarms
+            case 'ref': diffHarms = self.refrHarms
+            case 'est': diffHarms = self.estdHarms
+            case _: raise ValueError(
+                f"Given difference field not recognized. Got:{difference}" )
+        match relative:
+            case 'real': relHarms = self.realHarms
+            case 'ref': relHarms = self.refrHarms
+            case 'est': relHarms = self.estdHarms
+            case _: raise ValueError(
+                f"Given relative-to field not recognized. Got:{relative}" )
+
+        resultHarms = relHarms.from_difference( diffHarms )
+
+        return resultHarms
+    
+    def map_difference(
+        self,
+        difference: str,
+        name: str,
+        title: str= 'Gravity Anomaly Difference',
+        relative: str= 'real',
+        show: bool= False,
+        save: bool= False,
+    ):
+
+        pyshtoolsClass.from_harmonicsClass(
+            self.get_difference( difference, relative )
+        ).plot_gravity_anomaly(
+            title= title,
+            colorBarLabel= "Radial Gravity Anomaly Difference [mGal]",
+            show= show,
+            save= save,
+            fileDir= self.runDir,
+            fileName= name,
+            absolute= False
+        )
+    
+    def map_error( self,
+        difference: str,
+        name: str,
+        title: str= 'Gravity Anomaly Error',
+        relative: str= 'real',
+        show: bool= False,
+        save: bool= False,
+    ):
+
+        pyshtoolsClass.from_harmonicsClass(
+            self.get_difference( difference, relative )
+        ).plot_gravity_anomaly(
+            title= title,
+            colorBarLabel= "Radial Gravity Anomaly Error [mGal]",
+            show= show,
+            save= save,
+            fileDir= self.runDir,
+            fileName= name,
+            absolute= True
+        )
+        
+    
 
 class rmsPlotter(): 
     def __init__(
@@ -462,7 +597,7 @@ class correlationPlotter():
         if not degree:
             # Degree from last element of estimated harmonics degree col.
             self.degree = int( np.loadtxt( 
-                self.runDir + GLOBALBESTHARMS, delimiter= ",",
+                self.runDir + BESTHARMS, delimiter= ",",
                 skiprows= 1,
                 )[ -1,0 ] )
             assert isinstance( self.degree, int )
@@ -477,7 +612,7 @@ class correlationPlotter():
             if not covArr:
                 # Iterates through keys. 
                 covArr = np.load(
-                    file= self.runDir + GLOBALBEST
+                    file= self.runDir + BESTITER
                 )[ key ]
 
                 assert isinstance( covArr, np.ndarray )

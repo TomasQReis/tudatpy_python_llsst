@@ -247,7 +247,7 @@ class multiArcEstimator( ): # =================================================
 
         spice.load_standard_kernels()
 
-        if not runDir:
+        if runDir is None:
             self.runDir = make_folder(
                 path= dayDir,
                 prefix= MULTIARCRUN,
@@ -1017,7 +1017,7 @@ class multiArcEstimator( ): # =================================================
         # Copies harmonics of best iteration.
         shutil.copy2(
             src= self.runDir + ITERATIONHISTORY + ESTHARMONICS + f'{bestIter:03d}.csv',
-            dst= self.runDir + GLOBALBESTHARMS
+            dst= self.runDir + BESTHARMS
         )
 
         # Copies covariance from best iteration. 
@@ -1038,9 +1038,43 @@ class multiArcEstimator( ): # =================================================
 
         # Saves to npz. 
         np.savez(
-            file= self.runDir + GLOBALBEST,
+            file= self.runDir + BESTITER,
             **bestIterDict
         )
+
+    def save_memory_summary(
+        self,
+        runLog: str,
+        obsNum: int,
+        sumLog: str= SUMMARYLOG,
+    ):
+        # Summary path.
+        summPath = self.runDir + sumLog
+        
+        # Num of global params.
+        globParamNum = self.make_global_parameters( 
+            self.envReal )[0].parameter_set_size
+
+        # TODO: Num of arc parameters.
+
+        # Time step of reference.
+        stepRef = self.envRefProperties[ 'step' ]
+        # Time step of reality.
+        stepReal = self.envRealProperties[ 'step' ]
+
+        with open( summPath, "w" ) as file:
+
+            file.write( f"# Estimate parameters.\n" )
+            file.write( f"# {'Estimate Step':>2}{'Real Step':>5}"
+                        f"{'Global Parameters':>5}{'Observations':>9}\n" )
+            file.write( f"{stepRef:>5}  {stepReal:>5} {globParamNum:>5}"
+                        f"{obsNum:10d}\n" )
+
+        # Summarize memory log. 
+        memSummary = get_memory_summary( logPath= runLog )
+        save_memory_summary( summary= memSummary,
+            summaryPath= summPath, logPath= runLog )
+        
 
     ### Main method. 
     def run_multiarc_estimation( 
@@ -1094,9 +1128,7 @@ class multiArcEstimator( ): # =================================================
 
             # Apply global correction. 
             deltaG, covarG = self.get_global_correction()
-            log_memory( runLog, 'global corrections obtained', self.iteration,
-                parameters= [resNum, self.envRealProperties[ 'arc_len' ],
-                             self.estimationProperties['est_degree']] )
+            log_memory( runLog, 'global corrections obtained', self.iteration )
 
             # Save global covariance.
             self.save_global_covariance(
@@ -1127,6 +1159,9 @@ class multiArcEstimator( ): # =================================================
             bestResults= bestResults,
             saveCov= True,
             saveSeparate= saveSeparate )
+        self.save_memory_summary( 
+            runLog= self.runDir + MEMORYLOG,
+            obsNum= int( resNum ) )
         
 
 # =============================================================================

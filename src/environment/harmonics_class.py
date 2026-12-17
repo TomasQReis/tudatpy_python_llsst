@@ -453,10 +453,11 @@ class pyshtoolsClass (): # ====================================================
     def plot_gravity_anomaly( 
             self, 
             title: str, 
-            
             show: bool= False,
             save: bool= False,
             keepDegree: bool= False,
+            absolute: bool= False,
+            colorBarLabel: str= "Radial gravity anomaly [mGal]",
             fileDir: str= "",
             fileName: str= "" ) -> None:
         """Plots a flat gravity anomaly map. Saves the figure and axis as class
@@ -483,11 +484,21 @@ class pyshtoolsClass (): # ====================================================
         # Limit set by maximum anomaly.
         limit = np.max( np.abs( anomaly ) )
 
+        if absolute: 
+            anomaly = np.abs( anomaly )
+            limitMin = 0
+            limitMax = limit
+            cmap = 'OrRd'
+        else: 
+            limitMin = -limit
+            limitMax = limit
+            cmap = "RdBu_r"
+
         # Plotting
         fig, ax = plt.subplots( figsize= ( 9, 4.5 ) )
         mesh = ax.pcolormesh( grid.rad.lons(), grid.rad.lats(), anomaly,
-                                cmap= "RdBu_r", vmin= -limit, vmax= limit, shading= "auto" )
-        fig.colorbar( mesh, ax= ax, label= "Radial gravity anomaly [mGal]" )
+                                cmap= cmap, vmin= limitMin, vmax= limitMax, shading= "auto" )
+        fig.colorbar( mesh, ax= ax, label= colorBarLabel )
 
         # Set axis limits to show the extremes.
         ax.set_ylim( bottom= -90, top= 90 )
