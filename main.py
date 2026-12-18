@@ -28,27 +28,24 @@ if __name__ == "__main__":
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
     obsInterval = [ 5.0, 10.0, 20.0, 40.0 ]
+    arcLengs = np.array( [0.5, 1, 1.5, 2] ) * 24*60**2
 
-    for val in obsInterval: 
+    for val in arcLengs: 
 
         newInput = copy.deepcopy( inputData )
-        """ newInput.alter_data(
+        newInput.alter_data(
             value= val,
-            keys= ['est_properties', 'est_degree']
+            keys= ['env_properties', 'real_env', 'arc_len' ]
         )
-        newInput.alter_data(
-            value= val,
-            keys= ['env_properties', 'real_env', 'degree']
-        ) """
         
-        newInput.alter_data(
+        """ newInput.alter_data(
             value= val,
             keys= [ 'obs_properties', 
                     {'obs_1':['interval', 'count_time']},
                     {'obs_2':['interval', 'count_time']},
                     {'obs_3':['interval', 'count_time']},
                     {'obs_4':['interval', 'count_time']} ]
-        )
+        ) """
 
         ### Multiarc estimator. 
         if multi := True:
