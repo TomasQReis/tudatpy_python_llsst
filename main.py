@@ -44,6 +44,10 @@ if __name__ == "__main__":
             value= val,
             keys= ['env_properties', 'ref_env', 'degree' ]
         )
+        newInput.alter_data(
+            value= val,
+            keys= ['est_properties', 'est_degree' ]
+        )
         
         """ newInput.alter_data(
             value= val,
