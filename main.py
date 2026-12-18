@@ -35,14 +35,14 @@ if __name__ == "__main__":
     newInput = copy.deepcopy( inputData )
     newInput.alter_data(
         value= 25,
-        keys= ['env_properties', 'real_env', 'deg' ]
+        keys= ['env_properties', 'real_env', 'degree' ]
     )
 
     for val in realDeg: 
         
         newInput.alter_data(
             value= val,
-            keys= ['env_properties', 'ref_env', 'deg' ]
+            keys= ['env_properties', 'ref_env', 'degree' ]
         )
         
         """ newInput.alter_data(
@@ -55,7 +55,7 @@ if __name__ == "__main__":
         ) """
 
         ### Multiarc estimator. 
-        if multi := True:
+        if multi := False:
             estimator = multiArcEstimator(
                 inputData= newInput,
                 dayDir= dayPath

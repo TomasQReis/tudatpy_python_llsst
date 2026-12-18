@@ -286,6 +286,18 @@ class yamlInput ():
             {'env_properties': {'ref_env': {'step': 30.0}}}
         """
 
+        # TODO: Have to add a check for whether key is in data. 
+        """ for item in keys: 
+            if isinstance( item, dict ):
+                
+            else:
+                if not contains_key( 
+                    data= self.data,
+                    key= item 
+                    ): raise KeyError(
+                        f"Key not in data: got {item}"
+                    ) """
+ 
         current = self.data
         # If second key is dict (Sc, Gs or observations) 
         if isinstance( keys[ 1 ], dict ):
@@ -295,7 +307,6 @@ class yamlInput ():
                     # Sweeps through values that need to be changed. 
                     for item in items: current[ keys[0] ][ key ][ item ] = value
         else:
-            
             for key in keys[ :-1 ]:         # walk down to the parent of the last key
                 if key not in current:
                     if not create:
