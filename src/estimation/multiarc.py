@@ -688,7 +688,7 @@ class multiArcEstimator( ): # =================================================
         startArc: int= 0,
         cpuMargin: int= 4,
         maxWorkers: int | None= None,
-        ):
+        ) -> int:
 
         if endArc is None: 
             endArc = get_highest_folder( path= self.runDir, prefix= ARCPREFIX )
@@ -755,6 +755,7 @@ class multiArcEstimator( ): # =================================================
                 f'Iteration {self.iteration}: arc estimates failed: {failed}'
             )
 
+        return endArc - startArc
 
     def load_estimated_harmonics( 
         self, 
@@ -1074,7 +1075,7 @@ class multiArcEstimator( ): # =================================================
         stepReal = self.envRealProperties[ 'step' ]
 
         # Column names and widths, shared by the header and the values.
-        names  = [ 'estStep', 'realStep', 'nGlobal', 'nObs' ]
+        names  = [ 'estStep', 'realStep', 'nGlobal', 'nObs/arc' ]
         widths = [ 9, 10, 9, 10 ]
 
         with open( summPath, "w" ) as file:
@@ -1123,7 +1124,7 @@ class multiArcEstimator( ): # =================================================
 
             print(f'========== ITERATION {self.iteration} OF {maxIters} ==========')
             # Per arc estimates. 
-            self.run_per_arc_estimates( maxWorkers= maxWorkers )
+            arcNum = self.run_per_arc_estimates( maxWorkers= maxWorkers )
             print( '==> Arcwise estimate complete.' )
             # Note current residuals.
             resCurrent, resNum, costCurrent = self.get_arcwise_residuals()
@@ -1180,7 +1181,7 @@ class multiArcEstimator( ): # =================================================
             saveSeparate= saveSeparate )
         self.save_memory_summary( 
             runLog= self.runDir + MEMORYLOG,
-            obsNum= int( resNum ) )
+            obsNum= int( resNum ) // arcNum )
         
 
 # =============================================================================
