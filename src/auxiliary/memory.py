@@ -9,6 +9,8 @@ from numpy.typing import NDArray
 # Matches e.g. "19:41:26      1  arc 2 estimate      0.62"
 # Groups: iteration, arc number, peak memory in GB.
 ARC_LINE = re.compile( r"^\S+\s+(\d+)\s+arc (\d+) estimate\s+(\S+)\s*$" )
+SIM_LINE = re.compile( r"^\S+\s+reality simulated\s+(\S+)\s+(\S+)\s*$" )
+OBS_LINE = re.compile( r"^\S+\s+observations simulated\s+(\S+)\s+(\S+)\s*$" )
 
 ### NOTE: All AI-Made
 def read_memory_gb() -> tuple[ float, float ]:
@@ -76,6 +78,34 @@ def log_arc_peak( logPath: str, arc: int, peakGB: float, iteration: int ) -> Non
                     f'{f"arc {arc} estimate":<32}{"":>8}{peakGB:9.2f}\n' )
 
 
+def read_reality_sim( logPath: str ) -> NDArray: 
+
+    rows = []
+    with open( logPath ) as file:
+        for line in file:
+            match = SIM_LINE.match( line )
+            if match:
+                rows.append( ( float( match.group( 1 ) ), 
+                               float( match.group( 2 ) ) ) )
+    if not rows:
+        raise ValueError( f"No 'reality simulated' line found in {logPath}" )
+    return np.array( rows )
+
+
+def read_obs_sim( logPath: str ) -> NDArray: 
+
+    rows = []
+    with open( logPath ) as file:
+        for line in file:
+            match = OBS_LINE.match( line )
+            if match:
+                rows.append( ( float( match.group( 1 ) ), 
+                               float( match.group( 2 ) ) ) )
+    if not rows:
+        raise ValueError( f"No 'reality simulated' line found in {logPath}" )
+    return np.array( rows )
+
+
 def read_arc_peaks( logPath: str ) -> NDArray:
     """Reads the arc estimate peak memories from a run memory log.
 
@@ -102,7 +132,6 @@ def read_arc_peaks( logPath: str ) -> NDArray:
 
 def get_memory_summary(
     logPath: str,
-    summaryPath: str | None = None,
 ) -> dict[ int | str, dict[ str, float | int ] ]:
     """Computes the mean and maximum arc estimate peak memory from a memory log,
     per iteration and over all iterations. The memory log is only read.
@@ -126,6 +155,12 @@ def get_memory_summary(
     iterations = rows[ :, 0 ].astype( int )
     arcs       = rows[ :, 1 ].astype( int )
     peaks      = rows[ :, 2 ]
+    # Reality sim peak
+    sim = read_reality_sim( logPath )
+    
+    # Observations peak
+    obs = read_obs_sim( logPath )
+    
 
     def stats( selPeaks, selArcs ) -> dict[ str, float | int ]:
         return { 'arcs':   int( selPeaks.size ),
@@ -133,13 +168,17 @@ def get_memory_summary(
                  'max':    float( selPeaks.max() ),
                  'maxArc': int( selArcs[ np.argmax( selPeaks ) ] ) }
 
-    summary: dict[ int | str, dict[ str, float | int ] ] = {}
+    summary: dict = {}
     for iteration in np.unique( iterations ):
         mask = iterations == iteration
         summary[ int( iteration ) ] = stats( peaks[ mask ], arcs[ mask ] )
     summary[ 'all' ] = stats( peaks, arcs )
-
-    
+    summary[ 'real_sim' ] = { 
+        'mean': float( sim[0][0] ), 'max': float( sim[0][1] ),
+        'arcs': float( "nan" ), 'maxArc': float( "nan" ) }
+    summary[ 'obs_sim' ] =  { 
+        'mean': float( obs[0][0] ), 'max': float( obs[0][1] ),
+        'arcs': float( "nan" ), 'maxArc': float( "nan" ) }
 
     return summary
 
@@ -153,7 +192,7 @@ def save_memory_summary(
     # Optional file output.
     with open( summaryPath, "a" ) as file:
         file.write( f"# Peak memory of the arc estimates, from {logPath}\n" )
-        file.write( f"#{'iter':>4}  {'arcs':>5}{'mean GB':>10}{'max GB':>9}{'max arc':>9}\n" )
+        file.write( f"#{'iter':>8}  {'arcs':>5}{'mean GB':>10}{'max GB':>9}{'max arc':>9}\n" )
         for key, s in summary.items():
-            file.write( f"{key:>5}  {s['arcs']:>5}{s['mean']:10.2f}"
+            file.write( f"{key:>9}  {s['arcs']:>5}{s['mean']:10.2f}"
                         f"{s['max']:9.2f}{s['maxArc']:>9}\n" )

@@ -242,7 +242,6 @@ class multiArcEstimator( ): # =================================================
     ) -> None: 
 
         self.inputData = inputData
-        self.runLog = self.runDir + MEMORYLOG
     
         self.parse_input()
 
@@ -259,6 +258,8 @@ class multiArcEstimator( ): # =================================================
             )
         else: self.runDir = runDir
         assert isinstance( self.runDir, str )
+
+        self.runLog = self.runDir + MEMORYLOG
     
     def parse_input( self ):
 
@@ -1060,11 +1061,11 @@ class multiArcEstimator( ): # =================================================
         # Num of global params.
         totalParamNum = self.make_global_parameters( 
             self.envReal )[0].parameter_set_size
+        # TODO: Num of arc parameters needs to be per-arc. 
+        # As it is now it does multiarc parameters due to real env arclength.
         arcParamNum = self.make_global_parameters( 
             self.envReal )[0].parameter_set_size
         globalParamNum = totalParamNum - arcParamNum
-
-        # TODO: Num of arc parameters.
 
         # Time step of reference.
         stepRef = self.envRefProperties[ 'step' ]
