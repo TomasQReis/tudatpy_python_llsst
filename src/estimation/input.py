@@ -288,10 +288,12 @@ class yamlInput ():
 
         current = self.data
         # If second key is dict (Sc, Gs or observations) 
-        if isinstance( keys[ 1 ], dict ):       
-            for key, items in keys[ 1 ].items():  # Sweep keys 
-                # Sweeps through values that need to be changed. 
-                for item in items: current[ keys[0] ][ key ][ item ] = value
+        if isinstance( keys[ 1 ], dict ):
+            for dictionary in keys[ 1: ]:     
+                assert isinstance( dictionary, dict )
+                for key, items in dictionary.items():  # Sweep keys 
+                    # Sweeps through values that need to be changed. 
+                    for item in items: current[ keys[0] ][ key ][ item ] = value
         else:
             
             for key in keys[ :-1 ]:         # walk down to the parent of the last key
