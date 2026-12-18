@@ -242,6 +242,7 @@ class multiArcEstimator( ): # =================================================
     ) -> None: 
 
         self.inputData = inputData
+        self.runLog = self.runDir + MEMORYLOG
     
         self.parse_input()
 
@@ -487,6 +488,8 @@ class multiArcEstimator( ): # =================================================
                 nameCsv= 'real_harmonics.csv', nameMap= 'real_harmonics_map.png' 
                 )
 
+        log_memory( self.runLog, stage= "reality simulated" )
+
     def make_observations( 
         self, 
         env: environmentClass 
@@ -588,6 +591,8 @@ class multiArcEstimator( ): # =================================================
                         link_ends= observation.linkEndIds
                     )
                 )
+
+        log_memory( self.runLog, stage= "observations simulated" )
 
         if save: 
             assert isinstance( obsMerged, observationsClass )
@@ -731,14 +736,13 @@ class multiArcEstimator( ): # =================================================
                     failed[ arc ] = f'{type( error ).__name__}: {error}'
         # ---- All arcs have finished here. ----
 
-        runLog = self.runDir + MEMORYLOG
         for arc in sorted( arcPeaks ):
-            log_arc_peak( runLog, arc, arcPeaks[ arc ], self.iteration )
+            log_arc_peak( self.runLog, arc, arcPeaks[ arc ], self.iteration )
         if arcPeaks:
             # Upper bound of total memory during the arc phase: the largest
             # peaks of maxWorkers arcs running at the same time.
             worstCase = sum( sorted( arcPeaks.values() )[ -maxWorkers: ] )
-            with open( runLog, 'a' ) as file:
+            with open( self.runLog, 'a' ) as file:
                 file.write( f'{"":<10}{self.iteration:>5}  '
                             f'{
                     f"arc phase, {maxWorkers} workers (bound)":<32}\
@@ -1105,11 +1109,13 @@ class multiArcEstimator( ): # =================================================
 
         # Assumes existing reality and observation simulations. 
         stopFlag = False
-        runLog = self.runDir + MEMORYLOG
+        
 
         # Save reference harmonics as 0th estimate. 
         self.load_estimated_harmonics( startingIteration= True )
         self.iteration = 1
+        # Reset peak memory before per-arc estimates. 
+        reset_peak_memory()
 
         while self.iteration <= maxIters and not stopFlag:
 
@@ -1139,7 +1145,7 @@ class multiArcEstimator( ): # =================================================
 
             # Apply global correction. 
             deltaG, covarG = self.get_global_correction()
-            log_memory( runLog, 'global corrections obtained', self.iteration )
+            log_memory( self.runLog, 'global corrections obtained', self.iteration )
 
             # Save global covariance.
             self.save_global_covariance(
@@ -1152,11 +1158,11 @@ class multiArcEstimator( ): # =================================================
             print( '==> Applying corrections.' )
             reset_peak_memory()
             self.apply_global_correction( deltaGlobalParams= deltaG )
-            log_memory( runLog, 'global correction applied', self.iteration )
+            log_memory( self.runLog, 'global correction applied', self.iteration )
 
             reset_peak_memory()
             self.apply_arcwise_correction( deltaG= deltaG )
-            log_memory( runLog, 'arc-wise corrections applied', self.iteration )
+            log_memory( self.runLog, 'arc-wise corrections applied', self.iteration )
             
             print( f'Current residuals= {resCurrent} ')
             print( f'Current cost function= {costCurrent} ')
@@ -1164,7 +1170,7 @@ class multiArcEstimator( ): # =================================================
             self.iteration += 1
 
         bestIteration, bestResults = self.get_best_iteration()
-        print( f'Best iteration: {bestIteration} of {self.maxIterations} with residual rms: {bestResults[2]}')
+        print( f'Best iteration: {bestIteration} of {maxIters} with residual rms: {bestResults[2]}')
         self.save_best_iteration( 
             bestIter= bestIteration, 
             bestResults= bestResults,
