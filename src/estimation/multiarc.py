@@ -689,8 +689,26 @@ class multiArcEstimator( ): # =================================================
         cpuMargin: int= 4,
         maxWorkers: int | None= None,
         ) -> int:
-
-        if endArc is None: 
+        """
+        Runs the arcwise parameter estimation for a range of arcs in parallel,
+        one process per arc. Logs the peak memory of each arc and an upper
+        bound of the total memory during the arc phase to the run log.
+        Args:
+            endArc (int | None): last arc to estimate (inclusive). If None, the
+                highest arc folder in the run directory is used. Defaults to None.
+            startArc (int): first arc to estimate. Defaults to 0.
+            cpuMargin (int): number of CPUs kept free when maxWorkers is not
+                given. Defaults to 4.
+            maxWorkers (int | None): maximum number of arcs estimated at the
+                same time. If None, uses the number of CPUs minus cpuMargin,
+                capped by the number of arcs. Defaults to None.
+        Returns:
+            int: endArc - startArc.
+        Raises:
+            RuntimeError: if one or more arc estimates failed (including
+                processes killed, e.g. by running out of memory).
+        """
+        if endArc is None:
             endArc = get_highest_folder( path= self.runDir, prefix= ARCPREFIX )
             
         check_arc_sweep( 
@@ -755,7 +773,7 @@ class multiArcEstimator( ): # =================================================
                 f'Iteration {self.iteration}: arc estimates failed: {failed}'
             )
 
-        return endArc - startArc
+        return endArc - startArc + 1
 
     def load_estimated_harmonics( 
         self, 
