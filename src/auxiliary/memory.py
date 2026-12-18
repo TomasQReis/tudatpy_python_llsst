@@ -8,7 +8,7 @@ from numpy.typing import NDArray
 
 # Matches e.g. "19:41:26      1  arc 2 estimate      0.62"
 # Groups: iteration, arc number, peak memory in GB.
-ARC_LINE = re.compile( r"^\S+\s+(\d+)\s+arc (\d+) estimate\s+(\S+)\s*$" )
+ARC_LINE = re.compile( r"^\S+\s+(\d+)\s+arc (\d+) estimate\s+ obsNum\s+(\S+)\s+(\S+)\s*$" )
 SIM_LINE = re.compile( r"^\S+\s+reality simulated\s+(\S+)\s+(\S+)\s*$" )
 OBS_LINE = re.compile( r"^\S+\s+observations simulated\s+(\S+)\s+(\S+)\s*$" )
 
@@ -69,13 +69,14 @@ def log_memory(
         file.write( f'{datetime.now():%H:%M:%S}  {iterText:>5}  {stage:<32}{current:8.2f}{peak:9.2f}\n' )
 
 
-def log_arc_peak( logPath: str, arc: int, peakGB: float, iteration: int ) -> None:
+def log_arc_peak( logPath: str, arc: int, peakGB: float, iteration: int, obsNum: int ) -> None:
     """Appends the peak memory reported by an arc process to the run memory log."""
     if not Path( logPath ).exists():
         log_memory( logPath, 'log created', iteration )
     with open( logPath, 'a' ) as file:
         file.write( f'{datetime.now():%H:%M:%S}  {iteration:>5}  '
-                    f'{f"arc {arc} estimate":<32}{"":>8}{peakGB:9.2f}\n' )
+                    f'{f"arc {arc} estimate":<16}{f"obsNum {obsNum}":<16}'
+                    f'{"":>8}{peakGB:9.2f}\n' )
 
 
 def read_reality_sim( logPath: str ) -> NDArray: 
@@ -124,7 +125,7 @@ def read_arc_peaks( logPath: str ) -> NDArray:
             match = ARC_LINE.match( line )
             if match:
                 rows.append( ( int( match.group( 1 ) ), int( match.group( 2 ) ),
-                               float( match.group( 3 ) ) ) )
+                               int( match.group( 3 ) ), float( match.group( 4 ) ) ) )
     if not rows:
         raise ValueError( f"No 'arc <n> estimate' lines found in {logPath}" )
     return np.array( rows )
@@ -132,7 +133,7 @@ def read_arc_peaks( logPath: str ) -> NDArray:
 
 def get_memory_summary(
     logPath: str,
-) -> dict[ int | str, dict[ str, float | int ] ]:
+) -> tuple[ dict[ int | str, dict[ str, float | int ] ], NDArray ]:
     """Computes the mean and maximum arc estimate peak memory from a memory log,
     per iteration and over all iterations. The memory log is only read.
 
@@ -152,9 +153,12 @@ def get_memory_summary(
         0.62
     """
     rows = read_arc_peaks( logPath )
-    iterations = rows[ :, 0 ].astype( int )
-    arcs       = rows[ :, 1 ].astype( int )
-    peaks      = rows[ :, 2 ]
+    iterations      = rows[ :, 0 ].astype( int )
+    arcs            = rows[ :, 1 ].astype( int )
+    obsNum          = rows[ :, 2 ].astype( int )
+    peaks           = rows[ :, 3 ]
+
+
     # Reality sim peak
     sim = read_reality_sim( logPath )
     
@@ -180,7 +184,7 @@ def get_memory_summary(
         'mean': float( obs[0][0] ), 'max': float( obs[0][1] ),
         'arcs': float( "nan" ), 'maxArc': float( "nan" ) }
 
-    return summary
+    return summary, obsNum
 
 
 def save_memory_summary(

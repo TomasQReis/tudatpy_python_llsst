@@ -1,8 +1,8 @@
 ### Local imports.
 from src.auxiliary.file_structure import *
+from src.observations.observation_class import *
+from src.auxiliary.memory import *
 
-from src.observations.observation_class import \
-    merge_observations, ObservationCollection, observationsClass
 from src.observations.n_way_doppler import \
     oneWayDopplerObservationsClass
 
@@ -15,11 +15,10 @@ from src.environment.moon_environment import moonEnvironment
 from src.estimation.input import yamlInput, date_to_seconds, OBSTYPES
 from src.bodies.bodies import spacecraft, groundStation
 from src.environment.harmonics_class import harmonicsClass, pyshtoolsClass
-from src.auxiliary.memory import *
+
 
 ### Tudat Imports.
 from tudatpy.interface import spice
-from tudatpy import estimation, dynamics
 from tudatpy.estimation.estimation_analysis import \
     EstimationInput, estimation_convergence_checker, Estimator, \
     EstimationOutput
@@ -757,7 +756,14 @@ class multiArcEstimator( ): # =================================================
         # ---- All arcs have finished here. ----
 
         for arc in sorted( arcPeaks ):
-            log_arc_peak( self.runLog, arc, arcPeaks[ arc ], self.iteration )
+            log_arc_peak( 
+                self.runLog, 
+                arc, 
+                arcPeaks[ arc ], 
+                self.iteration,
+                obsNum= get_obs_num(
+                    obsPath= self.runDir + ARCPREFIX + f'{arc:03d}/' + OBSARC
+                ) )
         if arcPeaks:
             # Upper bound of total memory during the arc phase: the largest
             # peaks of maxWorkers arcs running at the same time.
@@ -1072,7 +1078,6 @@ class multiArcEstimator( ): # =================================================
     def save_memory_summary(
         self,
         runLog: str,
-        obsNum: int,
         sumLog: str= SUMMARYLOG,
     ):
         # Summary path.
@@ -1093,8 +1098,10 @@ class multiArcEstimator( ): # =================================================
         stepReal = self.envRealProperties[ 'step' ]
 
         # Column names and widths, shared by the header and the values.
-        names  = [ 'estStep', 'realStep', 'nGlobal', 'nObs/arc' ]
+        names  = [ 'estStep', 'realStep', 'nGlobal', 'maxNumObs' ]
         widths = [ 9, 10, 9, 10 ]
+
+        memSummary, obsNumPerArc = get_memory_summary( logPath= runLog )
 
         with open( summPath, "w" ) as file:
 
@@ -1104,10 +1111,11 @@ class multiArcEstimator( ): # =================================================
                      names[ 1: ], widths[ 1: ] ) )
                 + "\n" )
             file.write( 
-                f"{stepRef:9.1f}{stepReal:10.1f}{globalParamNum:9d}{obsNum:10d}\n" )
+                f"{stepRef:9.1f}{stepReal:10.1f}{globalParamNum:9d}{
+                    np.max( obsNumPerArc ):10d}\n" )
 
         # Summarize memory log. 
-        memSummary = get_memory_summary( logPath= runLog )
+        
         save_memory_summary( summary= memSummary,
             summaryPath= summPath, logPath= runLog )
         
@@ -1198,8 +1206,7 @@ class multiArcEstimator( ): # =================================================
             saveCov= True,
             saveSeparate= saveSeparate )
         self.save_memory_summary( 
-            runLog= self.runDir + MEMORYLOG,
-            obsNum= int( resNum ) // arcNum )
+            runLog= self.runDir + MEMORYLOG )
         
 
 # =============================================================================
