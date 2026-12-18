@@ -33,21 +33,22 @@ if __name__ == "__main__":
     arcLengs = np.array( [0.5 ,1 ] ) * 24*60**2
 
     newInput = copy.deepcopy( inputData )
-    
 
     newInput.alter_data(
-        value= 10,
-        keys= ['env_properties', 'ref_env', 'degree' ]
-    )
-    newInput.alter_data(
-        value= 10,
-        keys= ['est_properties', 'est_degree' ]
+        value= 25,
+        keys= ['env_properties', 'real_env', 'degree' ]
     )
 
     for val in realDeg: 
+
+        
+        newInput.alter_data(
+                value= val,
+                keys= ['env_properties', 'ref_env', 'degree' ]
+            )
         newInput.alter_data(
             value= val,
-            keys= ['env_properties', 'real_env', 'degree' ]
+            keys= ['est_properties', 'est_degree' ]
         )
         
         
