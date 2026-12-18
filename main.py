@@ -27,8 +27,9 @@ if __name__ == "__main__":
 
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
+    obsInterval = refStep
 
-    for val in realStep: 
+    for val in obsInterval: 
 
         newInput = copy.deepcopy( inputData )
         """ newInput.alter_data(
@@ -39,9 +40,13 @@ if __name__ == "__main__":
             value= val,
             keys= ['env_properties', 'real_env', 'degree']
         ) """
+        
         newInput.alter_data(
             value= val,
-            keys= ['env_properties', 'real_env', 'step']
+            keys= [ 'obs_properties', {'obs_1':['interval', 'count_time']},
+                    {'obs_2':['interval', 'count_time']},
+                    {'obs_3':['interval', 'count_time']},
+                    {'obs_4':['interval', 'count_time']} ]
         )
         
 
@@ -60,6 +65,9 @@ if __name__ == "__main__":
                 minResidual= 1e-14,
                 maxWorkers= 3 
             )
+
+    runDir = 'results/20261218/multiarc_006/'
+    degree = 10
 
     if tudat := False:
         ### Tudat estimation.
@@ -83,9 +91,6 @@ if __name__ == "__main__":
 
     if plotAnom := False:
 
-        degree = 30
-        runDir = 'results/20261217/multiarc_001/'
-
         mapper = gravAnomMapper( runDir, degree )
 
         mapper.load_data()
@@ -97,7 +102,7 @@ if __name__ == "__main__":
     if plotRMS := False:
 
         plotter = harmonicsRmsPlotter(
-            runDir = 'results/20261217/multiarc_001/' )
+            runDir = runDir )
         plotter.plot_multi_rms( 
             title= 'Per Degree RMS',
             xAxisLabel= 'Degrees',
