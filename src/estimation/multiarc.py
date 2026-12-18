@@ -1062,13 +1062,19 @@ class multiArcEstimator( ): # =================================================
         # Time step of reality.
         stepReal = self.envRealProperties[ 'step' ]
 
+        # Column names and widths, shared by the header and the values.
+        names  = [ 'estStep', 'realStep', 'nGlobal', 'nObs' ]
+        widths = [ 9, 10, 9, 10 ]
+
         with open( summPath, "w" ) as file:
 
             file.write( f"# Estimate parameters.\n" )
-            file.write( f"# {'Estimate Step':>2}{'Real Step':>5}"
-                        f"{'Global Parameters':>5}{'Observations':>9}\n" )
-            file.write( f"{stepRef:>5}  {stepReal:>5} {globParamNum:>5}"
-                        f"{obsNum:10d}\n" )
+            file.write( "#" + names[ 0 ].rjust( widths[ 0 ] - 1 )
+                + "".join( name.rjust( width ) for name, width in zip(
+                     names[ 1: ], widths[ 1: ] ) )
+                + "\n" )
+            file.write( 
+                f"{stepRef:9.1f}{stepReal:10.1f}{globParamNum:9d}{obsNum:10d}\n" )
 
         # Summarize memory log. 
         memSummary = get_memory_summary( logPath= runLog )
