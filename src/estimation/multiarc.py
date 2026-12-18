@@ -887,15 +887,15 @@ class multiArcEstimator( ): # =================================================
 
         # In case this is done outside the initial simulation.
         # Recreates real environment object. 
-        if not hasattr( self, 'envReal' ):
-            self.envReal = self.make_environment( 
-                envType= 'global', envProperties= self.envRealProperties )
+        if not hasattr( self, 'envRef' ):
+            self.envRef = self.make_environment( 
+                envType= 'global', envProperties= self.envRefProperties )
 
         # Number of global parameters. 
         # NOTE: arc param set here creates multiarc initial states.
         # Since its removed in globalParamNum it doesn't affect it. But beware.
-        arcParamSet, _ = self.make_arc_parameters( env= self.envReal )
-        totalParamSet, _ = self.make_global_parameters( env= self.envReal )
+        arcParamSet, _ = self.make_arc_parameters( env= self.envRef )
+        totalParamSet, _ = self.make_global_parameters( env= self.envRef )
         globalParamNum = totalParamSet.parameter_set_size - arcParamSet.parameter_set_size
 
         # Assemble global equations. 
@@ -907,7 +907,7 @@ class multiArcEstimator( ): # =================================================
         deltaG = np.linalg.solve( nG, rightG )
         covarG = np.linalg.inv( nG )        # Cholesky not applied here. 
 
-        return deltaG, covarG
+        return deltaG, covarG, int( globalParamNum )
 
     def apply_arcwise_correction( 
         self, 
@@ -1078,19 +1078,11 @@ class multiArcEstimator( ): # =================================================
     def save_memory_summary(
         self,
         runLog: str,
+        globalParamNum: int,
         sumLog: str= SUMMARYLOG,
     ):
         # Summary path.
         summPath = self.runDir + sumLog
-        
-        # Num of global params.
-        totalParamNum = self.make_global_parameters( 
-            self.envReal )[0].parameter_set_size
-        # TODO: Num of arc parameters needs to be per-arc. 
-        # As it is now it does multiarc parameters due to real env arclength.
-        arcParamNum = self.make_arc_parameters( 
-            self.envReal )[0].parameter_set_size
-        globalParamNum = totalParamNum - arcParamNum
 
         # Time step of reference.
         stepRef = self.envRefProperties[ 'step' ]
@@ -1173,7 +1165,7 @@ class multiArcEstimator( ): # =================================================
             )
 
             # Apply global correction. 
-            deltaG, covarG = self.get_global_correction()
+            deltaG, covarG, globalParamNum = self.get_global_correction()
             log_memory( self.runLog, 'global corrections obtained', self.iteration )
 
             # Save global covariance.
@@ -1206,7 +1198,8 @@ class multiArcEstimator( ): # =================================================
             saveCov= True,
             saveSeparate= saveSeparate )
         self.save_memory_summary( 
-            runLog= self.runDir + MEMORYLOG )
+            runLog= self.runDir + MEMORYLOG,
+            globalParamNum= globalParamNum )
         
 
 # =============================================================================
