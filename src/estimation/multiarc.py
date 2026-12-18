@@ -574,6 +574,7 @@ class multiArcEstimator( ): # =================================================
 
     def simulate_observations( self, save: bool= True ):
         print( 'Simulating observations.')
+        reset_peak_memory()
 
         # Make merged observations and list. 
         obsMerged, obsList = self.make_observations( env= self.envReal )
@@ -1063,7 +1064,7 @@ class multiArcEstimator( ): # =================================================
             self.envReal )[0].parameter_set_size
         # TODO: Num of arc parameters needs to be per-arc. 
         # As it is now it does multiarc parameters due to real env arclength.
-        arcParamNum = self.make_global_parameters( 
+        arcParamNum = self.make_arc_parameters( 
             self.envReal )[0].parameter_set_size
         globalParamNum = totalParamNum - arcParamNum
 
