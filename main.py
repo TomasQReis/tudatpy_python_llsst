@@ -4,6 +4,7 @@ from src.estimation.run_functions import *
 from src.estimation.multiarc import *
 from src.estimation.analysis import *
 from src.environment.environment import LP150Q, GGRX420L
+from src.observations.observation_class import get_obs_num
 
 ### External library imports.
 import numpy as np
@@ -25,17 +26,18 @@ if __name__ == "__main__":
     # Read input file. 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
+    realDeg = [ 10, 15, 20, 25 ]
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
     obsInterval = [ 5.0, 10.0, 20.0, 40.0 ]
-    arcLengs = np.array( [0.5, 1, 1.5, 2] ) * 24*60**2
+    arcLengs = np.array( [0.5 ,1 ] ) * 24*60**2
 
-    for val in arcLengs: 
+    for val in realDeg: 
 
         newInput = copy.deepcopy( inputData )
         newInput.alter_data(
             value= val,
-            keys= ['env_properties', 'real_env', 'arc_len' ]
+            keys= ['env_properties', 'real_env', 'deg' ]
         )
         
         """ newInput.alter_data(

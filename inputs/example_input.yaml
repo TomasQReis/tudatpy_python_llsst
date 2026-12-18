@@ -56,7 +56,7 @@ env_properties:
   # == REFERENCE ==
   ref_env:
     step: 10.0              # :float
-    arc_len: 172800.0            # :float
+    arc_len: 0.0            # :float
 
     level: 3                # :int
     degree: 10               # :int
