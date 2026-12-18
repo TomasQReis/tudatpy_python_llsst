@@ -34,15 +34,15 @@ if __name__ == "__main__":
 
     newInput = copy.deepcopy( inputData )
     newInput.alter_data(
-        value= 10,
-        keys= ['env_properties', 'ref_env', 'deg' ]
+        value= 25,
+        keys= ['env_properties', 'real_env', 'deg' ]
     )
 
     for val in realDeg: 
         
         newInput.alter_data(
             value= val,
-            keys= ['env_properties', 'real_env', 'deg' ]
+            keys= ['env_properties', 'ref_env', 'deg' ]
         )
         
         """ newInput.alter_data(
