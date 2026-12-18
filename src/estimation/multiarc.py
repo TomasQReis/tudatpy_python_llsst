@@ -861,6 +861,8 @@ class multiArcEstimator( ): # =================================================
                 envType= 'global', envProperties= self.envRealProperties )
 
         # Number of global parameters. 
+        # NOTE: arc param set here creates multiarc initial states.
+        # Since its removed in globalParamNum it doesn't affect it. But beware.
         arcParamSet, _ = self.make_arc_parameters( env= self.envReal )
         totalParamSet, _ = self.make_global_parameters( env= self.envReal )
         globalParamNum = totalParamSet.parameter_set_size - arcParamSet.parameter_set_size
@@ -1052,8 +1054,11 @@ class multiArcEstimator( ): # =================================================
         summPath = self.runDir + sumLog
         
         # Num of global params.
-        globParamNum = self.make_global_parameters( 
+        totalParamNum = self.make_global_parameters( 
             self.envReal )[0].parameter_set_size
+        arcParamNum = self.make_global_parameters( 
+            self.envReal )[0].parameter_set_size
+        globalParamNum = totalParamNum - arcParamNum
 
         # TODO: Num of arc parameters.
 
@@ -1074,7 +1079,7 @@ class multiArcEstimator( ): # =================================================
                      names[ 1: ], widths[ 1: ] ) )
                 + "\n" )
             file.write( 
-                f"{stepRef:9.1f}{stepReal:10.1f}{globParamNum:9d}{obsNum:10d}\n" )
+                f"{stepRef:9.1f}{stepReal:10.1f}{globalParamNum:9d}{obsNum:10d}\n" )
 
         # Summarize memory log. 
         memSummary = get_memory_summary( logPath= runLog )
