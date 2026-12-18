@@ -25,22 +25,22 @@ if __name__ == "__main__":
     # Read input file. 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
-    harmDegs = [5, 10, 15, 20]
+    refStep = [ 5.0, 10.0, 20.0, 40.0 ]
 
-    for deg in harmDegs: 
+    for val in refStep: 
 
         newInput = copy.deepcopy( inputData )
-        newInput.alter_data(
-            value= deg,
+        """ newInput.alter_data(
+            value= val,
             keys= ['est_properties', 'est_degree']
         )
         newInput.alter_data(
-            value= deg,
+            value= val,
             keys= ['env_properties', 'real_env', 'degree']
-        )
+        ) """
         newInput.alter_data(
-            value= deg,
-            keys= ['env_properties', 'ref_env', 'degree']
+            value= val,
+            keys= ['env_properties', 'ref_env', 'step']
         )
         
 
