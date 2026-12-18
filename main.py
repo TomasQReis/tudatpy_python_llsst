@@ -26,8 +26,11 @@ if __name__ == "__main__":
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
+    realStep = [ 1.0, 2.0, 5.0, 10.0 ]
 
-    for val in refStep: 
+    print( sum ( get_coefficient_index( 5 ) ) )
+
+    for val in realStep: 
 
         newInput = copy.deepcopy( inputData )
         """ newInput.alter_data(
@@ -40,12 +43,12 @@ if __name__ == "__main__":
         ) """
         newInput.alter_data(
             value= val,
-            keys= ['env_properties', 'ref_env', 'step']
+            keys= ['env_properties', 'real_env', 'step']
         )
         
 
         ### Multiarc estimator. 
-        if multi := True:
+        if multi := False:
             estimator = multiArcEstimator(
                 inputData= newInput,
                 dayDir= dayPath
