@@ -46,7 +46,7 @@ if __name__ == "__main__":
         
 
         ### Multiarc estimator. 
-        if multi := False:
+        if multi := True:
             estimator = multiArcEstimator(
                 inputData= newInput,
                 dayDir= dayPath
