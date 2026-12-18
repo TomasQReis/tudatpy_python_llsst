@@ -27,7 +27,7 @@ if __name__ == "__main__":
 
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
-    obsInterval = refStep
+    obsInterval = [ 5.0, 10.0, 20.0, 40.0 ]
 
     for val in obsInterval: 
 
@@ -43,12 +43,12 @@ if __name__ == "__main__":
         
         newInput.alter_data(
             value= val,
-            keys= [ 'obs_properties', {'obs_1':['interval', 'count_time']},
+            keys= [ 'obs_properties', 
+                    {'obs_1':['interval', 'count_time']},
                     {'obs_2':['interval', 'count_time']},
                     {'obs_3':['interval', 'count_time']},
                     {'obs_4':['interval', 'count_time']} ]
         )
-        
 
         ### Multiarc estimator. 
         if multi := True:
