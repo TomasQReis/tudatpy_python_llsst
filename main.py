@@ -26,7 +26,7 @@ if __name__ == "__main__":
     # Read input file. 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
-    realDeg = [ 10, 15 ]
+    realDeg = [ 10, 15, 20, 25 ]
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
     obsInterval = [ 5.0, 10.0, 20.0, 40.0 ]
