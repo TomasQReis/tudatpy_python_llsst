@@ -416,7 +416,19 @@ class multiArcEstimator( ): # =================================================
                 # Uses previous iteration's estimate. 000 is reference. 
                 customHarmonicsFile = \
                     self.runDir + ITERATIONHISTORY + est_harms_filename( 
-                        iteration - 1 )
+                        iteration - 1 ) 
+            case 'arc_global':
+                arcLength   = 0.0
+                startEpoch = self.estimationProperties[ 'start_epoch' ] 
+                endEpoch = self.estimationProperties[ 
+                    'start_epoch' ] + date_to_seconds( 
+                        date= self.estimationProperties[ 'total_len' ]
+                        )
+                keepEnv = False,
+                # Uses previous iteration's estimate. 000 is reference. 
+                customHarmonicsFile = \
+                    self.runDir + ITERATIONHISTORY + est_harms_filename( 
+                        iteration ) 
             case _:
                 raise ValueError(
                     f'envType not recognized. Must be "global" or "arc". Got: {envType}'
@@ -889,7 +901,7 @@ class multiArcEstimator( ): # =================================================
         # In case this is done outside the initial simulation.
         # Recreates reference environment object. 
         envRef = self.make_environment( 
-            envType= 'global', envProperties= self.envRefProperties )
+            envType= 'arc_global', envProperties= self.envRefProperties )
 
         # Number of global parameters. 
         # NOTE: arc param set here creates multiarc initial states.
