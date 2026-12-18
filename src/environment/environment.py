@@ -4,7 +4,8 @@
 from tudatpy.interface import spice
 from tudatpy.astro.time_representation import DateTime
 from tudatpy.dynamics import environment
-from tudatpy.dynamics.propagation import MultiArcSimulationResults
+from tudatpy.dynamics.propagation import \
+    MultiArcSimulationResults, SingleArcSimulationResults
 from tudatpy.dynamics import environment_setup, propagation_setup, simulator
 from tudatpy.astro import time_representation, element_conversion
 from tudatpy.dynamics.environment import SystemOfBodies
@@ -312,8 +313,11 @@ class environmentClass ():
                     arcLength= arcLength,
                     timeSpan= float(self.simEndEpoch)
                 )
-            # Number of arcs.
-            self.arcNumber = int( float(self.simEndEpoch - self.simStartEpoch) // arcLength ) 
+            # Checks if whole division for number of arcs. 
+            simLen = float(self.simEndEpoch - self.simStartEpoch)
+            if simLen % arcLength == 0: self.arcNumber = int( simLen // arcLength )
+            else: self.arcNumber = int( simLen // arcLength + 1 )
+            
             self.make_arc_epochs()
         else: 
             self.arcNumber = 1
@@ -715,25 +719,28 @@ class environmentClass ():
         print( len( self.perArcPropSettings ) )
         return self.perArcPropSettings[ arcNum ]
 
-    def save_global_propagation( self, fileDir: str ):
+    def save_global_propagation( self, saveDir: str ):
         """Saves the real states to a binary file using the tudat function."""
 
         self.propagationResults.save_to_binary(
-            path= fileDir + REALGLOBAL
+            path= saveDir + REALARC
         ) 
+
+        self.save_arc_epochs( saveDir, self.propagationResults )
 
     def save_per_arc_propagation( self, runDir: str ):
 
-        if self.arcNumber == 1: 
-            print('Warning: Single-arc propagation, skipping per arc saving.')
-            self.save_global_propagation( runDir )
+        if self.arcNumber == 1:
+            arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= 0 )
+
+            self.save_global_propagation( saveDir= arcDir )
         else: 
             for arcNum in range( self.arcNumber ):
             
                 arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arcNum )
 
                 self.save_single_arc_propagation( arcDir= arcDir, arcNum= arcNum )
-        
+            
     def save_single_arc_propagation( self, arcDir: str, arcNum: int ):
         """Saves the propagation results of a single arc from a multi-arc propagation.
 
@@ -758,6 +765,13 @@ class environmentClass ():
         singleArcResults.save_to_binary( # type: ignore
             path= arcDir + REALARC
         )
+
+        self.save_arc_epochs( arcDir, singleArcResults )
+
+    def save_arc_epochs( 
+        self,
+        arcDir: str,
+        singleArcResults: SingleArcSimulationResults ):
 
         # Save arc limit epochs as list. 
         singleArcStates = result2array( singleArcResults.state_history )

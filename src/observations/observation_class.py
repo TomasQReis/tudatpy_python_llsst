@@ -103,6 +103,20 @@ def check_ground_station ( linkEnd: body, linkEndType:LinkEndType, linkEndIds: d
     return linkEndIds
 
 
+def get_obs_num( obsPath: str ) -> int:
+    """
+    Returns the total number of observations in a binary observation
+    collection file.
+    Args:
+        obsPath (str): path to the binary observation collection file.
+    Returns:
+        int: number of observations in the collection.
+    """
+    return int( np.size( ObservationCollection.load_from_binary(  # type: ignore
+        obsPath ).get_observations() ) ) 
+
+
+
 class observationsClass ():
     # Type of observation.
     observationType: list[ ObservableType ]
@@ -324,7 +338,7 @@ class observationsClass ():
 
         # Save global collection to file. 
         self.obsCollection.save_to_binary( # type: ignore
-            path= fileDir + OBSGLOBAL
+            path= fileDir + OBSARC
         )
 
     def save_single_arc_observations( 
@@ -373,9 +387,11 @@ class observationsClass ():
             runDir: str, 
             lightTimeMargin: float= 0.0 
         ):
-        if self.environment.arcNumber == 1: 
-            print('Warning: Single-arc propagation, skipping per arc saving.')
-            self.save_global_observations( fileDir= runDir )
+
+        if self.environment.arcNumber == 1:
+            arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= 0 )
+
+            self.save_global_observations( arcDir )
         else: 
             for arcNum in range( self.environment.arcNumber ):
             
