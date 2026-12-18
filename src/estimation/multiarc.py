@@ -402,8 +402,9 @@ class multiArcEstimator( ): # =================================================
             case 'global': 
                 arcLength = envProperties[ 'arc_len' ]
                 startEpoch  = self.estimationProperties[ 'start_epoch' ]
-                endEpoch    = self.estimationProperties[ 'start_epoch' ] + date_to_seconds(
-                            date= self.estimationProperties[ 'total_len' ]
+                endEpoch    = self.estimationProperties[ 
+                    'start_epoch' ] + date_to_seconds( 
+                        date= self.estimationProperties[ 'total_len' ]
                         )
                 keepEnv = True
                 customHarmonicsFile = envProperties[ 'custom_file' ]
@@ -415,7 +416,7 @@ class multiArcEstimator( ): # =================================================
                 # Uses previous iteration's estimate. 000 is reference. 
                 customHarmonicsFile = \
                     self.runDir + ITERATIONHISTORY + est_harms_filename( 
-                        iteration - 1 ) 
+                        iteration - 1 )
             case _:
                 raise ValueError(
                     f'envType not recognized. Must be "global" or "arc". Got: {envType}'
@@ -886,16 +887,15 @@ class multiArcEstimator( ): # =================================================
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
         # In case this is done outside the initial simulation.
-        # Recreates real environment object. 
-        if not hasattr( self, 'envRef' ):
-            self.envRef = self.make_environment( 
-                envType= 'global', envProperties= self.envRefProperties )
+        # Recreates reference environment object. 
+        envRef = self.make_environment( 
+            envType= 'global', envProperties= self.envRefProperties )
 
         # Number of global parameters. 
         # NOTE: arc param set here creates multiarc initial states.
         # Since its removed in globalParamNum it doesn't affect it. But beware.
-        arcParamSet, _ = self.make_arc_parameters( env= self.envRef )
-        totalParamSet, _ = self.make_global_parameters( env= self.envRef )
+        arcParamSet, _ = self.make_arc_parameters( env= envRef )
+        totalParamSet, _ = self.make_global_parameters( env= envRef )
         globalParamNum = totalParamSet.parameter_set_size - arcParamSet.parameter_set_size
 
         # Assemble global equations. 

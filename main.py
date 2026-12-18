@@ -26,26 +26,26 @@ if __name__ == "__main__":
     # Read input file. 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
-    realDeg = [ 10, 15, 20, 25 ]
+    realDeg = [ 10, 15 ]
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
     obsInterval = [ 5.0, 10.0, 20.0, 40.0 ]
     arcLengs = np.array( [0.5 ,1 ] ) * 24*60**2
 
-    newInput = copy.deepcopy( inputData )
-
-    newInput.alter_data(
-        value= 25,
-        keys= ['env_properties', 'real_env', 'degree' ]
-    )
+    
 
     for val in realDeg: 
-
+        newInput = copy.deepcopy( inputData )
         
         newInput.alter_data(
-                value= val,
-                keys= ['env_properties', 'ref_env', 'degree' ]
-            )
+            value= 25,
+            keys= ['env_properties', 'real_env', 'degree' ]
+        )
+        
+        newInput.alter_data(
+            value= val,
+            keys= ['env_properties', 'ref_env', 'degree' ]
+        )
         newInput.alter_data(
             value= val,
             keys= ['est_properties', 'est_degree' ]
@@ -72,10 +72,11 @@ if __name__ == "__main__":
             estimator.simulate_observations()
             
             estimator.run_multiarc_estimation( 
-                maxIters= 3,
+                maxIters= 2,
                 minResidual= 1e-14,
                 maxWorkers= 3 
             )
+
 
     runDir = 'results/20261218/multiarc_006/'
     degree = 10
