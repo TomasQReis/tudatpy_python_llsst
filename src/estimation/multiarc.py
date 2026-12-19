@@ -884,7 +884,18 @@ class multiArcEstimator( ): # =================================================
             deltaGlobalParams= deltaGlobalParams,
             **kwargs
         )
-        
+    # TODO: Change as more global parameters added
+    def get_global_param_num( self ):
+
+        params = []
+
+        # Harmonic coefficients
+        params.append( sum( get_coefficient_index( 
+            self.estimationProperties['est_degree'] ) ) )
+
+        # Sum
+        return int( sum( params ) )
+
     def get_global_correction( 
         self,
         startArc: int= 0,
@@ -898,17 +909,11 @@ class multiArcEstimator( ): # =================================================
         check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
-        # In case this is done outside the initial simulation.
-        # Recreates reference environment object. 
-        envRef = self.make_environment( 
-            envType= 'arc_global', envProperties= self.envRefProperties )
 
         # Number of global parameters. 
-        # NOTE: arc param set here creates multiarc initial states.
-        # Since its removed in globalParamNum it doesn't affect it. But beware.
-        arcParamSet, _ = self.make_arc_parameters( env= envRef )
-        totalParamSet, _ = self.make_global_parameters( env= envRef )
-        globalParamNum = totalParamSet.parameter_set_size - arcParamSet.parameter_set_size
+        # TODO: Should make a global param number method that doesn't depend
+        # on creating parameters again. 
+        globalParamNum = self.get_global_param_num()
 
         # Assemble global equations. 
         nG, rightG = self.make_global_equation(
