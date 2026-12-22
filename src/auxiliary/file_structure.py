@@ -38,6 +38,7 @@ SUMMARYLOG          = 'memory_summary.txt'
 KEYHARMCOV          = 'harmonic_cov'
 KEYBESTCOV          = 'covariance'
 KEYBESTRESULTS      = 'results'
+KEYBESTITER         = 'iteration'
 
 ### Constant directory prefixes. 
 MULTIARCRUN         = 'multiarc_'
@@ -47,6 +48,11 @@ SETPREFIX           = "set_"
 SETINFO             = 'outcomes.txt'
 RUNINFO             = 'run_info.txt'
 RUNPREFIX           = 'run_'
+
+# Template file path.
+TEMPLATEPATH = 'src/estimation/input_template.yaml'
+INPUTYAML = "input.yaml"
+
 
 def make_folder( path:str, prefix: str, number: int ):
         '''Makes folder with input prefix and number in indicated path.
@@ -77,7 +83,6 @@ def make_day_folder( path: str ):
     Path( dayPath ).mkdir( parents= True, exist_ok= True ) 
 
     return dayPath
-
 
 
 def get_highest_folder( 

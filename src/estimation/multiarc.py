@@ -237,16 +237,16 @@ class multiArcEstimator( ): # =================================================
         self, 
         inputData: yamlInput,
         dayDir: str,
-        runDir: str | None= None,               
+        runDir: str | None= None,   
+        zerothEstimate: bool= True            
     ) -> None: 
 
-        self.inputData = inputData
-    
-        self.parse_input()
+        
 
         spice.load_standard_kernels()
 
-        if runDir is None:
+        if zerothEstimate:
+            # If no run dir given make new one and...
             self.runDir = make_folder(
                 path= dayDir,
                 prefix= MULTIARCRUN,
@@ -255,8 +255,24 @@ class multiArcEstimator( ): # =================================================
                     prefix= MULTIARCRUN
                 ) + 1
             )
-        else: self.runDir = runDir
-        assert isinstance( self.runDir, str )
+            # Use argument input yaml.
+            self.inputData = inputData
+        elif not zerothEstimate: 
+            if runDir is None:
+                raise ValueError(
+                    f"Inputs must use an existing previous estimate.\n"
+                    f"Got false zerothEstimate and {runDir} runDir."
+                )
+            # If existing run is given, use input file in run Dir. 
+            self.inputData = yamlInput.from_file(
+                inputPath= runDir + INPUTYAML
+            )
+            self.runDir = runDir
+            
+        # zerothEstimate flag.
+        self.zeroEst = zerothEstimate
+
+        self.parse_input()
 
         self.runLog = self.runDir + MEMORYLOG
     
@@ -412,23 +428,11 @@ class multiArcEstimator( ): # =================================================
                 assert arcDir is not None
                 arcLength   = 0.0
                 startEpoch, endEpoch = get_arc_bounds( arcDir= arcDir )
-                keepEnv = False,
+                keepEnv = False
                 # Uses previous iteration's estimate. 000 is reference. 
                 customHarmonicsFile = \
                     self.runDir + ITERATIONHISTORY + est_harms_filename( 
                         iteration - 1 ) 
-            case 'arc_global':
-                arcLength   = 0.0
-                startEpoch = self.estimationProperties[ 'start_epoch' ] 
-                endEpoch = self.estimationProperties[ 
-                    'start_epoch' ] + date_to_seconds( 
-                        date= self.estimationProperties[ 'total_len' ]
-                        )
-                keepEnv = False,
-                # Uses previous iteration's estimate. 000 is reference. 
-                customHarmonicsFile = \
-                    self.runDir + ITERATIONHISTORY + est_harms_filename( 
-                        iteration ) 
             case _:
                 raise ValueError(
                     f'envType not recognized. Must be "global" or "arc". Got: {envType}'
@@ -502,6 +506,8 @@ class multiArcEstimator( ): # =================================================
                 )
 
         log_memory( self.runLog, stage= "reality simulated" )
+        # Saves input.
+        self.inputData.save_input( filePath= self.runDir )
 
     def make_observations( 
         self, 
@@ -798,6 +804,7 @@ class multiArcEstimator( ): # =================================================
         self, 
         iteration: int= 1,
         startingIteration: bool= False, 
+        harmonicsFile: str | None= None,
         ) -> harmonicsClass :
         ''' Loads the estimated gravity field harmonics for a given iteration.
 
@@ -822,8 +829,13 @@ class multiArcEstimator( ): # =================================================
             harmonicsClass: The estimated harmonics for that iteration.
         '''
 
+        if harmonicsFile is not None:
+            # Load harmonics if filepath is given.
+            estHarms = harmonicsClass.from_file(
+                harmonicsFile
+            )
         # Load reference harmonics if reference does not exist.
-        if startingIteration:
+        elif startingIteration:
             estHarms = harmonicsClass.from_file( 
                 self.envRefProperties[ 'custom_file' ] )
             # Truncate to desired degree.
@@ -1076,14 +1088,15 @@ class multiArcEstimator( ): # =================================================
         )
 
         bestIterDict = dict()
-        
+
         if saveCov:
             if saveSeparate:    # Adds all separated covariance blocks. 
                 bestIterDict = { key:covBest[ key ] for key in covBest.files }
             else:   # Or not
                 bestIterDict[ KEYBESTCOV ] = covBest 
 
-        # Adds harmonics and results.
+        # Adds results of best iteration.
+        bestIterDict[ KEYBESTITER ] = bestIter
         bestIterDict[ KEYBESTRESULTS ] = bestResults
 
         # Saves to npz. 
@@ -1091,6 +1104,41 @@ class multiArcEstimator( ): # =================================================
             file= self.runDir + BESTITER,
             **bestIterDict
         )
+
+    def save_best_arcwise_parameters(
+        self,
+        bestIter: int,
+        startArc: int= 0,
+        endArc: int | None= None,
+        fmt: str = "%26.17e" 
+    ):
+
+        if not endArc: 
+            endArc = get_highest_folder( 
+                path= self.runDir, prefix= ARCPREFIX )
+        check_arc_sweep( 
+            runDir= self.runDir, startArc= startArc, endArc= endArc )
+        
+        # Sweep arcs.
+        for arc in range( startArc, endArc + 1):
+            # Arc directory. 
+            arcParamsFile = make_folder( 
+                self.runDir, ARCPREFIX, arc ) + ARCPARAMSFILE
+
+            # Load data. 
+            arcParams = np.loadtxt( 
+                arcParamsFile, delimiter= ",", comments= "#", ndmin= 2 )
+            # Row of best iteration.
+            bestIterRow = np.squeeze( arcParams[ 
+                np.where( arcParams[:,0] == bestIter ), 1: ] )
+
+            # Save at end of file.
+            with open( arcParamsFile, "a" ) as file:
+                file.write( "# Best iteration parameters: \n" )
+                row = np.concatenate( ( [ bestIter ], bestIterRow ) )
+                np.savetxt( 
+                    file, [ row ], fmt= [ "%5d" ] + [ fmt ] * bestIterRow.size, 
+                    delimiter= "," )
 
     def save_memory_summary(
         self,
@@ -1128,6 +1176,27 @@ class multiArcEstimator( ): # =================================================
         save_memory_summary( summary= memSummary,
             summaryPath= summPath, logPath= runLog )
         
+    def initial_harmonic_estimate( self ):
+
+        if self.zeroEst:
+            # Save reference harmonics as 0th estimate. 
+            self.load_estimated_harmonics( startingIteration= True )
+            
+            # Reset peak memory before per-arc estimates. 
+            
+
+            self.iteration = 1
+        else:
+            # Load best iteration harmonics.
+            self.load_estimated_harmonics(
+                harmonicsFile= self.runDir + BESTHARMS
+            )
+
+            # Load best iteration and set as current iteration. 
+            self.iteration = np.load( 
+                self.runDir + BESTITER )[ KEYBESTITER ] + 1
+            
+        reset_peak_memory()
 
     ### Main method. 
     def run_multiarc_estimation( 
@@ -1138,26 +1207,28 @@ class multiArcEstimator( ): # =================================================
         saveSeparate: bool= True,
         maxWorkers: int | None = None,
         ): 
-        # Saves input.
-        self.inputData.save_input( filePath= self.runDir )
 
+        # Simulate reality and observations if zeroth estimate. 
+        if self.zeroEst:
+            self.simulate_reality()
+            self.simulate_observations()
+        
         # Initialized residual and iterations. 
         oldRes = 1e12
         itersNoChange= 0
+        # Current iterations. 
+        # Differs from overall iterations if previous estimate is being used. 
+        itersCurrent = 1
 
         # Assumes existing reality and observation simulations. 
         stopFlag = False
-        
 
-        # Save reference harmonics as 0th estimate. 
-        self.load_estimated_harmonics( startingIteration= True )
-        self.iteration = 1
-        # Reset peak memory before per-arc estimates. 
-        reset_peak_memory()
+        # Initializes harmonic estimate. 
+        self.initial_harmonic_estimate()
 
-        while self.iteration <= maxIters and not stopFlag:
+        while itersCurrent <= maxIters and not stopFlag:
 
-            print(f'========== ITERATION {self.iteration} OF {maxIters} ==========')
+            print(f'========== ITERATION {itersCurrent} OF {maxIters} ==========')
             # Per arc estimates. 
             arcNum = self.run_per_arc_estimates( maxWorkers= maxWorkers )
             print( '==> Arcwise estimate complete.' )
@@ -1205,15 +1276,20 @@ class multiArcEstimator( ): # =================================================
             print( f'Current residuals= {resCurrent} ')
             print( f'Current cost function= {costCurrent} ')
             oldRes = resCurrent 
+
             self.iteration += 1
+            itersCurrent += 1
 
         bestIteration, bestResults = self.get_best_iteration()
-        print( f'Best iteration: {bestIteration} of {maxIters} with residual rms: {bestResults[2]}')
+        print( f'Best iteration: {bestIteration} with residual rms: {bestResults[2]}')
         self.save_best_iteration( 
             bestIter= bestIteration, 
             bestResults= bestResults,
             saveCov= True,
             saveSeparate= saveSeparate )
+        self.save_best_arcwise_parameters(
+            bestIter= bestIteration
+        )
         self.save_memory_summary( 
             runLog= self.runDir + MEMORYLOG,
             globalParamNum= globalParamNum )
@@ -1480,6 +1556,8 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
             arcState= estimationOutput.final_parameters,
             iteration= iteration )
         log_memory( memoryLog, 'normal equations built', iteration )
+
+        reset_peak_memory()
 
         self.get_arc_reduced_eqs( 
             localIdx= arcParameterNum, nMatx= nMatx, rightSide= rightSide )

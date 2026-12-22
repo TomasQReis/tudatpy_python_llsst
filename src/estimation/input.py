@@ -7,11 +7,10 @@ import copy
 
 # Local imports.
 from src.environment.environment import convert_to_j2000
+from src.auxiliary.file_structure import *
 
 # Constants
-# Template file path.
-TEMPLATEPATH = 'src/estimation/input_template.yaml'
-INPUTFILENAME = "input.yaml"
+
 
 # Implemented inputs
 TOPKEYS = ['est_properties','env_properties','sc_properties','gs_properties',
