@@ -33,7 +33,7 @@ est_properties:
     start_minute: 0         # Minute
     start_second: 0         # Second
   total_len: 
-    total_days: 2          # Days
+    total_days: 24          # Days
     total_hours: 0          # Hours
     total_minutes: 0        # Minutes
 
