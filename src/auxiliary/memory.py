@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import numpy as np
 from numpy.typing import NDArray
+import os
 
 # Matches e.g. "19:41:26      1  arc 2 estimate      0.62"
 # Groups: iteration, arc number, peak memory in GB.
@@ -200,3 +201,54 @@ def save_memory_summary(
         for key, s in summary.items():
             file.write( f"{key:>9}  {s['arcs']:>5}{s['mean']:10.2f}"
                         f"{s['max']:9.2f}{s['maxArc']:>9}\n" )
+
+# NOTE: MADE BY AI
+def available_memory_gb() -> float:
+    """RAM (GiB) that can be used without swapping (Linux)."""
+    with open( "/proc/meminfo" ) as f:
+        info = dict( line.split( ":", 1 ) for line in f )
+    return int( info[ "MemAvailable" ].split()[ 0 ] ) / 1024**2
+
+def get_max_workers( 
+    globalParams: int,
+    arcLen: float, 
+    safety: float= 0.0,
+    baseMem: float = 0.87,
+    baseGlobalParams: int= 117,
+    baseArcLenDays: float= 1.0,
+) -> int :  
+
+    # Convert arcLen to days.
+    arcLen = arcLen / (24*60**2)
+
+    # Base multipliers.
+    globMult    = globalParams / baseGlobalParams
+    arcLenMult  = arcLen / baseArcLenDays 
+
+    # Combined max memory extrapolation.
+    # (Multiplicative combination)
+    maxPerWorker = ( ( 0.38*globMult + 0.5 ) * ( 0.46*arcLenMult + 0.41 ) 
+        ) / baseMem
+
+    print(f"Max mem per worker:{maxPerWorker:.2f} GB")
+
+    # Number of workers.
+    nWorkers = int( ( ( 1 - safety )*available_memory_gb() ) // maxPerWorker )
+
+    if nWorkers < 1: 
+        raise MemoryError(
+            f"One worker requires {maxPerWorker:.2f} GB. Not enough available."
+            f"Available mem: {available_memory_gb():.2f} GB"
+        )
+    else: 
+        nCpu = os.cpu_count()
+        assert nCpu is not None
+
+        print(f"Max workers from mem:{nWorkers}")
+        
+        return min( nWorkers, nCpu )
+
+
+
+
+

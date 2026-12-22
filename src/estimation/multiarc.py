@@ -68,10 +68,35 @@ def exe_arcwise_estimate(
 
     return arc, procMemUsage
 
+def exe_arcwise_normal_eqs(
+    inputData: yamlInput,
+    runDir: str,
+    arc: int,
+    iteration: int
+) -> tuple[ int, float ]: 
+    """Runs the arc-wise estimate of one arc in its own process.
+
+    Returns:
+        tuple[int, float]: Arc number and peak memory of the arc process in GB.
+    """
+
+    arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arc )
+
+    arcEstimator = singleArcEstimator( inputData, arcDir, runDir )
+    arcEstimator.run_arc_normal_eqs( iteration= iteration )
+
+    procMemUsage = resource.getrusage( resource.RUSAGE_SELF ).ru_maxrss / 1e6
+
+    return arc, procMemUsage
+
 ### Auxiliary functions. 
 def get_arc_bounds( arcDir: str ):
 
     return np.loadtxt( fname= arcDir + ARCBOUNDS )
+
+def get_state_param_num( spacecrafts: list[ spacecraft ] ) -> int:
+
+    return int( len( spacecrafts ) * 6 )
 
 def est_harms_filename( iteration: int ):
     return ESTHARMONICS + f'{iteration:03d}.csv'
@@ -739,9 +764,13 @@ class multiArcEstimator( ): # =================================================
         cpuCount = os.cpu_count()
         assert cpuCount is not None
         
-        # TODO: Margin should be made into something that depends on expected memory usage.  
-        if maxWorkers is None:
-            maxWorkers = min( len( arcs ), cpuCount - cpuMargin or 1 )
+        maxWorkers = get_max_workers(
+                    globalParams= self.get_global_param_num(),
+                    arcLen= (self.envReal.arcLength),
+                    safety= 0.0
+                )
+                
+        if maxWorkers: maxWorkers = min( maxWorkers, len( arcs ) )
 
         # Limits number of threads per numpy linear algebra operations. 
         for var in ( 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS' ):
@@ -790,7 +819,7 @@ class multiArcEstimator( ): # =================================================
             with open( self.runLog, 'a' ) as file:
                 file.write( f'{"":<10}{self.iteration:>5}  '
                             f'{
-                    f"arc phase, {maxWorkers} workers (bound)":<32}\
+                    f"arcwise estimate, {maxWorkers} workers (bound)":<32}\
                     {"":>8}{worstCase:9.2f}\n' )
 
         if failed:
@@ -800,12 +829,115 @@ class multiArcEstimator( ): # =================================================
 
         return endArc - startArc + 1
 
+    def run_per_arc_normal_eqs(
+        self,
+        endArc: int | None= None,
+        startArc: int= 0,
+        maxWorkers: int | None= None,
+        ) -> int:
+        """
+        Runs the arcwise parameter estimation for a range of arcs in parallel,
+        one process per arc. Logs the peak memory of each arc and an upper
+        bound of the total memory during the arc phase to the run log.
+        Args:
+            endArc (int | None): last arc to estimate (inclusive). If None, the
+                highest arc folder in the run directory is used. Defaults to None.
+            startArc (int): first arc to estimate. Defaults to 0.
+            cpuMargin (int): number of CPUs kept free when maxWorkers is not
+                given. Defaults to 4.
+            maxWorkers (int | None): maximum number of arcs estimated at the
+                same time. If None, uses the number of CPUs minus cpuMargin,
+                capped by the number of arcs. Defaults to None.
+        Returns:
+            int: endArc - startArc.
+        Raises:
+            RuntimeError: if one or more arc estimates failed (including
+                processes killed, e.g. by running out of memory).
+        """
+        if endArc is None:
+            endArc = get_highest_folder( path= self.runDir, prefix= ARCPREFIX )
+            
+        check_arc_sweep( 
+            runDir= self.runDir, startArc= startArc, endArc= endArc )
+
+        arcs = range( startArc, endArc + 1 )
+        print('Starting arcwise reducing normal equations.')
+        ### Multiprocessing stuff. NOTE: Mostly AI.
+        # Multiprocessing workers.
+        cpuCount = os.cpu_count()
+        assert cpuCount is not None
+        
+        # TODO: Margin should be made into something that depends on expected memory usage.  
+        maxWorkers = get_max_workers(
+            globalParams= self.get_global_param_num(),
+            arcLen= (self.envReal.arcLength),
+            safety= 0.0
+        )
+        
+        if maxWorkers: maxWorkers = min( maxWorkers, len( arcs ) )
+
+        # Limits number of threads per numpy linear algebra operations. 
+        for var in ( 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS' ):
+            os.environ[ var ] = '1'
+
+        ctx = mp.get_context( 'spawn' )
+        failed = {}
+        arcPeaks = {}
+
+        with futures.ProcessPoolExecutor(
+            max_workers= maxWorkers, mp_context= ctx,
+            max_tasks_per_child= 1 ) as executor:
+
+            # Start all arcs. At most maxWorkers run at the same time; the rest wait.
+            futureToArc = {
+                executor.submit( exe_arcwise_normal_eqs, self.inputData,
+                                    self.runDir, arc, self.iteration ): arc
+                for arc in arcs
+            }
+            # Report each arc as it finishes, in whatever order that happens.
+            for future in futures.as_completed( futureToArc ):
+                arc = futureToArc[ future ]
+                try:
+                    _, peakGB = future.result()
+                    arcPeaks[ arc ] = peakGB
+                    print( f'Arc {arc} equations obtained. Peak mem: {peakGB:.2f} GB' )
+                except futures.process.BrokenProcessPool:
+                    failed[ arc ] = 'process killed (likely out of memory)'
+                except Exception as error:
+                    failed[ arc ] = f'{type( error ).__name__}: {error}'
+        # ---- All arcs have finished here. ----
+
+        for arc in sorted( arcPeaks ):
+            log_arc_peak( 
+                self.runLog, 
+                arc, 
+                arcPeaks[ arc ], 
+                self.iteration,
+                obsNum= get_obs_num(
+                    obsPath= self.runDir + ARCPREFIX + f'{arc:03d}/' + OBSARC
+                ) )
+        if arcPeaks:
+            # Upper bound of total memory during the arc phase: the largest
+            # peaks of maxWorkers arcs running at the same time.
+            worstCase = sum( sorted( arcPeaks.values() )[ -maxWorkers: ] )
+            with open( self.runLog, 'a' ) as file:
+                file.write( f'{"":<10}{self.iteration:>5}  '
+                            f'{
+                    f"arcwise normal eqs, {maxWorkers} workers (bound)":<32}\
+                    {"":>8}{worstCase:9.2f}\n' )
+
+        if failed:
+            raise RuntimeError(
+                f'Iteration {self.iteration}: arc normal eqs failed: {failed}'
+            )
+
+        return endArc - startArc + 1
+
     def load_estimated_harmonics( 
         self, 
         iteration: int= 1,
         startingIteration: bool= False, 
-        harmonicsFile: str | None= None,
-        ) -> harmonicsClass :
+        ) -> harmonicsClass | None :
         ''' Loads the estimated gravity field harmonics for a given iteration.
 
         If startingIteration is True, the reference harmonics are loaded
@@ -829,29 +961,25 @@ class multiArcEstimator( ): # =================================================
             harmonicsClass: The estimated harmonics for that iteration.
         '''
 
-        if harmonicsFile is not None:
-            # Load harmonics if filepath is given.
-            estHarms = harmonicsClass.from_file(
-                harmonicsFile
-            )
         # Load reference harmonics if reference does not exist.
-        elif startingIteration:
+        if startingIteration and self.zeroEst:
             estHarms = harmonicsClass.from_file( 
                 self.envRefProperties[ 'custom_file' ] )
+            
             # Truncate to desired degree.
             estHarms.truncate( self.estimationProperties[ 'est_degree' ])
+
             # Make folder if it doesn't exist. 
             Path( self.runDir + ITERATIONHISTORY ).mkdir( 
                 parents= True, exist_ok= True )
+
             estHarms.save_coefficients(
                 fileDir= self.runDir + ITERATIONHISTORY + est_harms_filename( 0 )
             )
         else: 
-            estHarms = harmonicsClass.from_file( 
-                self.runDir + ITERATIONHISTORY + est_harms_filename( iteration ) )
-
-        return estHarms
-
+            return harmonicsClass.from_file( 
+                self.runDir + ITERATIONHISTORY + est_harms_filename( 
+                    iteration= iteration ) ) 
 
     ### CORRECTION METHODS.
     def apply_static_harmonics_correction( 
@@ -865,8 +993,12 @@ class multiArcEstimator( ): # =================================================
         )
         deltaHarmsArr = deltaGlobalParams[ :totalHarmsTerms ] 
         # Load previously estimated harmonics. 
+        # TODO: This currently applies it to the iteration-1 estimate even if
+        # the best one is not that. Correct
         estHarms = self.load_estimated_harmonics( 
             self.iteration - 1 )
+        assert isinstance( estHarms, harmonicsClass )
+
         estHarmsArr = estHarms.get_coeffs_flat()
         # Add correction. 
         estHarmsNewArr = estHarmsArr + deltaHarmsArr 
@@ -1032,11 +1164,15 @@ class multiArcEstimator( ): # =================================================
             delimiter= ','
         )
 
-        minCost = min( globalResults [:,3] )
-        minCostIdx = np.where( globalResults[:,3] == minCost )
+        if np.ndim( globalResults ) == 1:
+            bestResults = globalResults
+            bestIter = 1
+        else: 
+            minCost = min( globalResults [:,3] )
+            minCostIdx = np.where( globalResults[:,3] == minCost )
 
-        bestResults = globalResults[ minCostIdx, : ][0,0]
-        bestIter = int( globalResults[ minCostIdx, 0 ][0,0] )
+            bestResults = globalResults[ minCostIdx, : ][0,0]
+            bestIter = int( globalResults[ minCostIdx, 0 ][0,0] )
         
 
         return bestIter, bestResults
@@ -1131,6 +1267,8 @@ class multiArcEstimator( ): # =================================================
             # Row of best iteration.
             bestIterRow = np.squeeze( arcParams[ 
                 np.where( arcParams[:,0] == bestIter ), 1: ] )
+            if np.ndim( bestIterRow ) > 1:
+                bestIterRow = bestIterRow[ -1 ]
 
             # Save at end of file.
             with open( arcParamsFile, "a" ) as file:
@@ -1182,20 +1320,13 @@ class multiArcEstimator( ): # =================================================
             # Save reference harmonics as 0th estimate. 
             self.load_estimated_harmonics( startingIteration= True )
             
-            # Reset peak memory before per-arc estimates. 
-            
-
+            # Iteration num 1. 
             self.iteration = 1
         else:
-            # Load best iteration harmonics.
-            self.load_estimated_harmonics(
-                harmonicsFile= self.runDir + BESTHARMS
-            )
-
             # Load best iteration and set as current iteration. 
             self.iteration = np.load( 
                 self.runDir + BESTITER )[ KEYBESTITER ] + 1
-            
+
         reset_peak_memory()
 
     ### Main method. 
@@ -1230,7 +1361,10 @@ class multiArcEstimator( ): # =================================================
 
             print(f'========== ITERATION {itersCurrent} OF {maxIters} ==========')
             # Per arc estimates. 
-            arcNum = self.run_per_arc_estimates( maxWorkers= maxWorkers )
+            self.run_per_arc_estimates( maxWorkers= maxWorkers )
+            reset_peak_memory()
+            self.run_per_arc_normal_eqs( maxWorkers= maxWorkers )
+
             print( '==> Arcwise estimate complete.' )
             # Note current residuals.
             resCurrent, resNum, costCurrent = self.get_arcwise_residuals()
@@ -1439,8 +1573,10 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
                 minimum_residual_change= self.minResidualChange
             ),
             inverse_apriori_covariance= [],
-            apply_final_parameter_correction= applyCorrection
+            apply_final_parameter_correction= applyCorrection,
         )
+
+        #estimatorInput.use_sparse_design_matrix= True
 
         # Define estimator settings.
         estimatorInput.define_estimation_settings(
@@ -1454,7 +1590,7 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         
     def estimate_arc_state( self ):
 
-        arcParameterSet, arcParameters = self.make_arc_parameters( self.envRef )
+        arcParameterSet, _ = self.make_arc_parameters( self.envRef )
 
         # Make estimator and input.
         estimator, estimationInput = self.make_arc_estimator(
@@ -1509,7 +1645,7 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         '''
 
         memoryLog = self.arcDir + MEMORYLOG
-        log_memory( memoryLog, 'start', iteration )
+        log_memory( memoryLog, 'start estimate', iteration )
 
         # Path for initial state best estimate.
         arcParametersPath = self.arcDir + ARCPARAMSFILE
@@ -1552,15 +1688,39 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
             )
             
 
+    def run_arc_normal_eqs( 
+        self,
+        iteration: int,
+        save: bool= True,
+        ):
+        memoryLog = self.arcDir + MEMORYLOG
+        log_memory( memoryLog, 'start normal Eqs.', iteration )
+
+        # Load last arcwise arc-parameter estimate. 
+        lastArcParams = load_last_arcwise_estimate(
+                arcDir= self.arcDir,
+                fileName= ARCPARAMSFILE
+            ).squeeze()
+
+        stateParamNum = get_state_param_num( 
+            spacecrafts= self.scPropertiesList )
+
+        self.make_arc_environment(
+            initialState= lastArcParams[ :stateParamNum ],
+            iteration= iteration
+        )
+
         nMatx, rightSide = self.get_arc_normal_eqs( 
-            arcState= estimationOutput.final_parameters,
+            arcState= lastArcParams[ :stateParamNum ],
             iteration= iteration )
         log_memory( memoryLog, 'normal equations built', iteration )
 
-        reset_peak_memory()
-
         self.get_arc_reduced_eqs( 
-            localIdx= arcParameterNum, nMatx= nMatx, rightSide= rightSide )
+                localIdx= len( lastArcParams ), 
+                nMatx= nMatx, 
+                rightSide= rightSide,
+                save= save
+            )
         log_memory( memoryLog, 'reduced equations saved', iteration )
 
         
@@ -1571,7 +1731,7 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         arcState: NDArray,
         iteration: int
         ) -> tuple[ NDArray, NDArray ]:
-
+        
         # Update reference environment with converged arc parameters.
         self.make_arc_environment( 
             initialState= arcState,
