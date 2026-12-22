@@ -1,0 +1,21 @@
+time       iter  stage                             RSS GB  peak GB
+14:45:34      1  start                               0.29     0.29
+14:45:34      1  reference environment made          0.36     0.36
+14:45:49      1  arc state estimated                 0.43     0.43
+14:45:57      1  normal equations built              0.77     0.87
+14:45:57      1  reduced equations saved             0.77     0.77
+14:46:02      2  start                               0.29     0.29
+14:46:02      2  reference environment made          0.36     0.36
+14:46:19      2  arc state estimated                 0.43     0.43
+14:46:28      2  normal equations built              0.77     0.87
+14:46:28      2  reduced equations saved             0.77     0.77
+14:47:57      2  start                               0.29     0.29
+14:47:58      2  reference environment made          0.36     0.36
+14:48:15      2  arc state estimated                 0.43     0.43
+14:48:23      2  normal equations built              0.77     0.87
+14:48:23      2  reduced equations saved             0.77     0.77
+14:48:26      3  start                               0.29     0.29
+14:48:26      3  reference environment made          0.36     0.36
+14:48:44      3  arc state estimated                 0.43     0.43
+14:48:54      3  normal equations built              0.77     0.87
+14:48:54      3  reduced equations saved             0.77     0.77

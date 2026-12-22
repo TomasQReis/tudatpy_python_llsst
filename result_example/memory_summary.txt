@@ -1,0 +1,11 @@
+# Estimate parameters.
+# estStep  realStep  nGlobal maxNumObs
+     10.0       5.0      117     17236
+# Peak memory of the arc estimates, from results/20261222/multiarc_002/memory_log.txt
+#    iter   arcs   mean GB   max GB  max arc
+        1      2      0.77     0.77        0
+        2      4      0.77     0.77        0
+        3      2      0.77     0.77        0
+      all      8      0.77     0.77        0
+ real_sim    nan      0.44     0.44      nan
+  obs_sim    nan      0.45     0.45      nan

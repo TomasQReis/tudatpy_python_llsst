@@ -1,0 +1,27 @@
+time       iter  stage                             RSS GB  peak GB
+14:45:30         reality simulated                   0.44     0.44
+14:45:31         observations simulated              0.45     0.45
+14:46:01      1  arc 0 estimate  obsNum 17236                 0.77
+14:46:01      1  arc 1 estimate  obsNum 17232                 0.77
+              1  arc phase, 3 workers (bound)                                     1.53
+14:46:01      1  global corrections obtained         0.47     0.47
+14:46:01      1  global correction applied           0.47     0.47
+14:46:01      1  arc-wise corrections applied        0.47     0.47
+14:46:29      2  arc 0 estimate  obsNum 17236                 0.77
+14:46:29      2  arc 1 estimate  obsNum 17232                 0.77
+              2  arc phase, 3 workers (bound)                                     1.53
+14:46:30      2  global corrections obtained         0.47     0.47
+14:46:30      2  global correction applied           0.47     0.47
+14:46:30      2  arc-wise corrections applied        0.47     0.47
+14:48:25      2  arc 0 estimate  obsNum 17236                 0.77
+14:48:25      2  arc 1 estimate  obsNum 17232                 0.77
+              2  arc phase, 3 workers (bound)                                     1.53
+14:48:25      2  global corrections obtained         0.31     0.31
+14:48:25      2  global correction applied           0.31     0.31
+14:48:25      2  arc-wise corrections applied        0.31     0.31
+14:48:56      3  arc 0 estimate  obsNum 17236                 0.77
+14:48:56      3  arc 1 estimate  obsNum 17232                 0.77
+              3  arc phase, 3 workers (bound)                                     1.53
+14:48:56      3  global corrections obtained         0.31     0.31
+14:48:56      3  global correction applied           0.31     0.31
+14:48:56      3  arc-wise corrections applied        0.31     0.31
