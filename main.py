@@ -73,7 +73,7 @@ if __name__ == "__main__":
 
 
             estimator.run_multiarc_estimation( 
-                maxIters= 1,
+                maxIters= 3,
                 minResidual= 1e-14,
                 maxWorkers= 3 
             )
