@@ -148,6 +148,8 @@ class graph_2d():
         figSize: tuple[ float, float ] = ( 18.0 , 9.0 )
     ) -> None:
 
+        self.rowNum, self.colNum = rows, cols
+
         self.fig, self.axes = plt.subplots( 
             rows, cols, figsize= figSize, layout= "constrained" )
 
@@ -162,50 +164,119 @@ class graph_2d():
 
     def check_row_col_index( self, axRow, axCol ) -> None:
 
+        
+
         # If single plot, skip the check. 
         if np.ndim( self.axes ) == 0: return
-        # If an array of axes checks row and columns. 
-        if axRow > np.shape( self.axes )[0] or axRow < 0: 
-            raise ValueError(
-                f"Indexed row plot not available. Got: { axRow }.\n"
-                f"Shape: { np.shape( self.axes ) }"
+
+        # If one-dimensional assumes only rows. # TODO: Check if correct. 
+        elif np.ndim( self.axes ) == 1:
+            if axRow > np.size( self.axes ) or axRow < 0: raise ValueError(
+                f"Indexed row plot not available. Got {axRow}"
             )
-        if axCol > np.shape( self.axes )[1] or axCol < 0: 
-            raise ValueError(
-                f"Indexed row plot not available. Got: { axRow }.\n"
-                f"Shape: { np.shape( self.axes ) }"
+            if axCol != 0: raise ValueError(
+                f"Non-zero column indexed. Got {axCol}"
             )
 
-    def set_axis_labels(
+        elif np.ndim( self.axes ) == 2:
+            # If an array of axes checks row and columns. 
+            if axRow > np.shape( self.axes )[0] or axRow < 0: 
+                raise ValueError(
+                    f"Indexed row plot not available. Got: { axRow }.\n"
+                    f"Shape: { np.shape( self.axes ) }"
+                )
+            if axCol > np.shape( self.axes )[1] or axCol < 0: 
+                raise ValueError(
+                    f"Indexed row plot not available. Got: { axRow }.\n"
+                    f"Shape: { np.shape( self.axes ) }"
+                )
+
+    def set_xAxis_labels(
         self,
         xAxisLabel: str,
-        yAxisLabel: str,
         axRow: int= 0,
         axCol: int= 0,
+        setAll: bool= False,
     ):
         self.check_row_col_index( axRow, axCol )
 
         if np.ndim( self.axes ) == 0:
             self.axes.set_xlabel( xAxisLabel )
+
+        match np.ndim( self.axes ):
+            case 1:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        self.axes[ row ].set_xlabel( xAxisLabel )
+                else:
+                    self.axes[ axRow ].set_xlabel( xAxisLabel )
+
+            case 2:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        for col in range( self.colNum ):
+                            self.axes[ row, col ].set_xlabel( xAxisLabel )
+                else:
+                    self.axes[ axRow, axCol ].set_xlabel( xAxisLabel )
+            case _: pass    # Any exceptions should be caught before this.
+
+    def set_yAxis_labels(
+        self,
+        yAxisLabel: str,
+        axRow: int= 0,
+        axCol: int= 0,
+        setAll: bool= False,
+    ):
+        self.check_row_col_index( axRow, axCol )
+
+        if np.ndim( self.axes ) == 0:
             self.axes.set_ylabel( yAxisLabel )
-        else:
-            self.axes[ axRow, axCol ].set_xlabel( xAxisLabel )
-            self.axes[ axRow, axCol ].set_ylabel( yAxisLabel )
+
+        match np.ndim( self.axes ):
+            case 1:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        self.axes[ row ].set_ylabel( yAxisLabel )
+                else:
+                    self.axes[ axRow ].set_ylabel( yAxisLabel )
+
+            case 2:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        for col in range( self.colNum ):
+                            self.axes[ row, col ].set_ylabel( yAxisLabel )
+                else:
+                    self.axes[ axRow, axCol ].set_ylabel( yAxisLabel )
+            case _: pass    # Any exceptions should be caught before this.
 
     def set_plot_title(
         self,
         plotTitle: str,
         axRow: int= 0,
         axCol: int= 0,
+        setAll: bool= False,
     ):
 
         self.check_row_col_index( axRow, axCol )
 
-        # If single plot sets as overall title. 
+        # If single plot sets as overall title.
         if np.ndim( self.axes ) == 0:
             self.fig.suptitle( plotTitle )
-        else:
-            self.axes[ axRow, axCol ].set_title( plotTitle )
+
+        match np.ndim( self.axes ):
+            case 1:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        self.axes[ row ].set_title( plotTitle )
+                else: self.axes[ axRow ].set_title( plotTitle )
+
+            case 2:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        for col in range( self.colNum ):
+                            self.axes[ row, col ].set_title( plotTitle )
+                else: self.axes[ axRow, axCol ].set_title( plotTitle )
+            case _: pass    # Any exceptions should be caught before this.
 
     def set_axis_scale(
         self,
@@ -213,40 +284,162 @@ class graph_2d():
         yScale: str= 'linear',
         axRow: int= 0,
         axCol: int= 0,
+        setAll: bool= False,
     ):
         self.check_row_col_index( axRow, axCol )
 
         if np.ndim( self.axes ) == 0:
             self.axes.set_xscale( xScale )
             self.axes.set_yscale( yScale )
-        else: 
-            self.axes[ axRow, axCol ].set_xscale( xScale )
-            self.axes[ axRow, axCol ].set_yscale( yScale )
+
+        match np.ndim( self.axes ):
+            case 1:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        self.axes[ row ].set_xscale( xScale )
+                        self.axes[ row ].set_yscale( yScale )
+                else:
+                    self.axes[ axRow ].set_xscale( xScale )
+                    self.axes[ axRow ].set_yscale( yScale )
+
+            case 2:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        for col in range( self.colNum ):
+                            self.axes[ row, col ].set_xscale( xScale )
+                            self.axes[ row, col ].set_yscale( yScale )
+                else:
+                    self.axes[ axRow, axCol ].set_xscale( xScale )
+                    self.axes[ axRow, axCol ].set_yscale( yScale )
+            case _: pass    # Any exceptions should be caught before this.
     
     def set_axis_grid(
         self,
-        axRow: int= 0,
-        axCol: int= 0,
+        axRow: int = 0,
+        axCol: int = 0,
+        setAll: bool = True,
     ):  
         self.check_row_col_index( axRow, axCol )
 
         if np.ndim( self.axes ) == 0:
             self.axes.grid()
-        else:
-            self.axes[ axRow, axCol ].grid()
 
+        
+        match np.ndim( self.axes ):
+            case 1:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        self.axes[ row ].grid()
+                else: self.axes[ axRow ].grid()
+
+            case 2:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        for col in range( self.colNum ):
+                            self.axes[ row, col ].grid()
+                else: self.axes[ axRow, axCol ].grid()
+            case _: pass    # Any exceptions should be caught before this. 
+        
     def set_axis_legend(
         self,
         axRow: int= 0,
         axCol: int= 0,
+        setAll: bool= False,
     ):
 
         self.check_row_col_index( axRow, axCol )
 
         if np.ndim( self.axes ) == 0:
             self.axes.legend()
-        else:
-            self.axes[ axRow, axCol ].legend()
+
+        match np.ndim( self.axes ):
+            case 0:
+                return self.axes.twinx()
+            case 1:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        self.axes[ row ].legend()
+                else: self.axes[ axRow ].legend()
+
+            case 2:
+                if setAll:
+                    for row in range( self.rowNum ):
+                        for col in range( self.colNum ):
+                            self.axes[ row, col ].legend()
+                else: self.axes[ axRow, axCol ].legend()
+            case _: pass    # Any exceptions should be caught before this.
+
+    def get_axis_twin(
+        self,
+        axRow: int= 0,
+        axCol: int= 0,
+    ) -> Axes:  
+
+        self.check_row_col_index( axRow, axCol )
+
+        match np.ndim( self.axes ):
+            case 0: 
+                return self.axes.twinx()
+            case 1: 
+                return self.axes[ axRow ].twinx()
+            case 2: 
+                return self.axes[ axRow, axCol ].twinx()
+            case _: raise ValueError(
+                f"axes list has invalid dimensions."
+            )
+
+    def add_twin_lineplot(
+        self,
+        xVals: NDArray | list[ float ],
+        yVals: NDArray | list[ float ],
+        twinAxisLabel: str,
+        label: str | None= None,
+        axRow: int= 0,
+        axCol: int= 0,
+    ):
+        match np.ndim( self.axes ):
+            case 0: 
+                axTwin = self.get_axis_twin()
+                colorCount = self.scatterCount[( 0,0 )] + \
+                    self.plotCount[( 0,0 )]
+                axTwin.plot(
+                    xVals,
+                    yVals,
+                    label= label,
+                    linestyle= lineStyles[self.plotCount[( 0,0 )] % len(lineStyles)],
+                    color= colors[colorCount % len(colors)]
+                )
+
+            case 1: 
+                axTwin = self.get_axis_twin( axRow )
+                # Color count
+                colorCount = self.scatterCount[( axRow, axCol )] + \
+                    self.plotCount[( axRow, axCol )]
+                axTwin.plot(
+                    xVals,
+                    yVals,
+                    label= label,
+                    linestyle= lineStyles[
+                        self.plotCount[(axRow, axCol)] % len(lineStyles)],
+                    color= colors[ colorCount % len(colors)]
+                )
+            case 2: 
+                axTwin = self.get_axis_twin( axRow, axCol )
+                # Color count
+                colorCount = self.scatterCount[( axRow, axCol )] + \
+                    self.plotCount[( axRow, axCol )]
+                axTwin.plot(
+                    xVals,
+                    yVals,
+                    label= label,
+                    linestyle= lineStyles[
+                        self.plotCount[(axRow, axCol)] % len(lineStyles)],
+                    color= colors[ colorCount % len(colors)]
+                )
+
+        axTwin.set_ylabel( twinAxisLabel )
+
+        self.plotCount[(axRow, axCol)] += 1
 
     def add_lineplot(
         self,
@@ -258,30 +451,46 @@ class graph_2d():
     )-> None:
         self.check_row_col_index( axRow, axCol )
 
-        if np.ndim( self.axes ) == 0:
-            # Sets row and col to zero for count. 
-            axRow, axCol = 0, 0
-            # Color count
-            colorCount = self.scatterCount[( axRow, axCol)] + \
-                self.plotCount[( axRow, axCol )]
-            self.axes.plot(
-                xVals,
-                yVals,
-                label= label,
-                linestyle= lineStyles[self.plotCount[(0,0)] % len(lineStyles)],
-                color= colors[colorCount % len(colors)]
-            )
-        else:
-            # Color count
-            colorCount = self.scatterCount[( axRow, axCol)] + \
-                self.plotCount[( axRow, axCol )]
-            self.axes[ axRow, axCol ].plot(
-                xVals,
-                yVals,
-                label= label,
-                linestyle= lineStyles[
-                    self.plotCount[(axRow, axCol)] % len(lineStyles)],
-                color= colors[ colorCount % len(colors)]
+        match np.ndim( self.axes ):
+            case 0: 
+                # Sets row and col to zero for count. 
+                axRow, axCol = 0, 0
+                # Color count
+                colorCount = self.scatterCount[( axRow, axCol)] + \
+                    self.plotCount[( axRow, axCol )]
+                self.axes.plot(
+                    xVals,
+                    yVals,
+                    label= label,
+                    linestyle= lineStyles[self.plotCount[(0,0)] % len(lineStyles)],
+                    color= colors[colorCount % len(colors)]
+                )
+            case 1:
+                # Color count
+                colorCount = self.scatterCount[( axRow, axCol )] + \
+                    self.plotCount[( axRow, axCol )]
+                self.axes[ axRow ].plot(
+                    xVals,
+                    yVals,
+                    label= label,
+                    linestyle= lineStyles[
+                        self.plotCount[(axRow, axCol)] % len(lineStyles)],
+                    color= colors[ colorCount % len(colors)]
+                )
+            case 2:
+                # Color count
+                colorCount = self.scatterCount[( axRow, axCol)] + \
+                    self.plotCount[( axRow, axCol )]
+                self.axes[ axRow, axCol ].plot(
+                    xVals,
+                    yVals,
+                    label= label,
+                    linestyle= lineStyles[
+                        self.plotCount[(axRow, axCol)] % len(lineStyles)],
+                    color= colors[ colorCount % len(colors)]
+                )
+            case _: raise ValueError(
+                f"Dimensions of axis set not valid: {np.ndim( self.axes )}"
             )
 
         self.plotCount[(axRow, axCol)] += 1
@@ -312,6 +521,18 @@ class graph_2d():
                     self.scatterCount[( axRow, axCol)] % len(markerStyles)],
                 color= colors[ colorCount % len(colors) ]
             )
+        elif np.ndim( self.axes ) == 1:
+            colorCount = self.scatterCount[( axRow, axCol)] + \
+                self.plotCount[( axRow, axCol )]
+            self.axes[ axRow ].scatter(
+                xVals,
+                yVals,
+                label= label,
+                marker= markerStyles[
+                    self.scatterCount[(axRow, axCol)] % len(markerStyles)],
+                color= colors[ colorCount % len(colors) ]
+            )
+
         else:
             colorCount = self.scatterCount[( axRow, axCol)] + \
                 self.plotCount[( axRow, axCol )]

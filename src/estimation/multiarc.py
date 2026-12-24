@@ -6,9 +6,6 @@ from src.auxiliary.memory import *
 from src.observations.n_way_doppler import \
     oneWayDopplerObservationsClass
 
-
-from src.estimation.analysis import REALHARMONICS
-
 from src.environment.environment import \
     environmentClass, ARCPREFIX, make_dependent_variables, match_name_body
 from src.environment.moon_environment import moonEnvironment
@@ -1165,10 +1162,10 @@ class multiArcEstimator( ): # =================================================
         )
 
         if np.ndim( globalResults ) == 1:
-            bestResults = globalResults
+            bestResults = globalResults # Case for single-iteration runs. 
             bestIter = 1
         else: 
-            minCost = min( globalResults [:,3] )
+            minCost = min( globalResults [:,3] ) # Get minimum cost. 
             minCostIdx = np.where( globalResults[:,3] == minCost )
 
             bestResults = globalResults[ minCostIdx, : ][0,0]
