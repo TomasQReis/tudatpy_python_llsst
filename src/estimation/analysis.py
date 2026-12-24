@@ -20,6 +20,7 @@ from tudatpy.util import result2array
 from src.environment.harmonics_class import *
 from src.auxiliary.file_structure import *
 from src.visualization.plotting import *
+from src.estimation.multiarc import check_arc_sweep
 
 
 ### File paths. 
@@ -384,7 +385,6 @@ class gravAnomMapper():
             absolute= True
         )
         
-    
 
 class rmsPlotter(): 
     def __init__(
@@ -449,7 +449,8 @@ class rmsPlotter():
         graph.make_figs_axes()
         
         graph.set_plot_title( title )
-        graph.set_axis_labels( xAxisLabel, yAxisLabel )
+        graph.set_xAxis_labels( xAxisLabel )
+        graph.set_yAxis_labels( yAxisLabel )
         graph.set_axis_scale( yScale= yScale )
         graph.set_axis_grid()
 
@@ -513,7 +514,8 @@ class rmsPlotter():
         graph.make_figs_axes()
 
         graph.set_plot_title( title )
-        graph.set_axis_labels( xAxisLabel, yAxisLabel )
+        graph.set_xAxis_labels( xAxisLabel )
+        graph.set_yAxis_labels( yAxisLabel )
         graph.set_axis_scale( yScale= yScale )
         graph.set_axis_grid()
 
@@ -957,4 +959,231 @@ class observationPlotter():
         if show: plt.show()
 
         plt.close()
+        
+
+class orbitPlotter():
+
+    def __init__(
+        self,
+        runDir: str
+        ) -> None:
+
+        self.runDir = runDir
+
+    def get_propagation_results(
+        self,
+        startArc: int = 0,
+        endArc: int | None= None,
+        propPath: str | None = None, 
+        multiArc: bool= True 
+        ) :
+
+        self.epochs = np.empty( 0 )
+        self.states = np.empty( (0,6) )
+        self.accels = np.empty( (0,3) ) 
+
+        if endArc is None:
+            endArc = get_highest_folder(
+                path= self.runDir,
+                prefix= ARCPREFIX
+            )
+        
+        check_arc_sweep( self.runDir, startArc, endArc )
+
+        if propPath is not None:
+            dependents = result2array( SingleArcSimulationResults.load_from_binary( # type: ignore
+                path= propPath
+            ).dependent_variable_history )
+            states = result2array( SingleArcSimulationResults.load_from_binary( # type: ignore
+                path= propPath
+            ).state_history )
+
+            self.epochs = dependents[ :, 0 ]
+            self.states = states[ :, 1:7 ]
+            self.accels = dependents[ :, 3:6 ]
+
+        
+        if multiArc:
+            # Sweeps through arcs. 
+            for arc in range( endArc + 1 ):
+
+                arcPath = make_folder(
+                    path= self.runDir,
+                    prefix= ARCPREFIX,
+                    number= arc
+                )
+                # Extracts prop data in array format.
+                dependents = result2array( SingleArcSimulationResults.load_from_binary( # type: ignore
+                    path= arcPath + REALARC
+                ).dependent_variable_history ) 
+                states = result2array( SingleArcSimulationResults.load_from_binary( # type: ignore
+                    path= arcPath + REALARC
+                ).state_history )
+
+                # Adds data to attributes.
+                # Follows ordering of make_dependent_variables in environment.py
+                self.epochs = np.concat( ( self.epochs, dependents[ :, 0 ] ) )
+                self.states = np.vstack( ( self.states, states[ :, 1:7 ] ))
+                self.accels = np.vstack( ( self.accels, dependents[ :, 3:6 ] ) )
+
+        return dependents
+
+    def plot_position_components(
+        self, 
+        save: bool= False,
+        show: bool= False,
+        name: str | None = REALACCEL,
+        title: str= "Position Components",
+        ): 
+
+        graph = graph_2d()
+        
+        graph.make_figs_axes( rows= 3, cols= 1 )
+
+        graph.set_plot_title( title )
+
+        graph.set_yAxis_labels( f"X-coordinate [m]", axRow= 0 )
+        graph.set_yAxis_labels( f"Y-coordinate [m]", axRow= 1 )
+        graph.set_yAxis_labels( f"Z-coordinate [m]", axRow= 2 )
+        graph.set_xAxis_labels( "Seconds Since Start [s]", axRow= 2 )
+
+        for i in range( 3 ):
+            graph.add_lineplot(
+                    xVals= self.epochs - self.epochs[0],
+                    yVals= self.states[:, i],
+                    label= "",
+                    axRow= i ,
+                )
+        
+        graph.set_axis_grid()
+
+        graph.plot(
+            show= show,
+            save= save,
+            path= self.runDir,
+            fileName= name
+        )
+
+    def plot_acceleration_components( 
+        self, 
+        save: bool= False,
+        show: bool= False,
+        name: str | None = REALACCEL,
+        title: str= "Acceleration Components",
+        ): 
+
+        graph = graph_2d()
+
+        graph.make_figs_axes( rows= 3, cols= 1 )
+
+        graph.set_plot_title( title )
+
+        graph.set_yAxis_labels( f"Acceleration-X [$m/s^2$]", axRow= 0 )
+        graph.set_yAxis_labels( f"Acceleration-Y [$m/s^2$]", axRow= 1 )
+        graph.set_yAxis_labels( f"Acceleration-Z [$m/s^2$]", axRow= 2 )
+        graph.set_xAxis_labels( f"Seconds since start [s]", axRow= 2 )
+
+
+        for i in range( 3 ):
+            graph.add_lineplot(
+                    xVals= self.epochs - self.epochs[0],
+                    yVals= self.accels[:, i],
+                    label= "",
+                    axRow= i ,
+                )
+        
+        graph.set_axis_grid()
+
+        graph.plot(
+            show= show,
+            save= save,
+            path= self.runDir,
+            fileName= name
+        )
+
+        graph.close()
+
+    def get_coordinate_values(
+        self,
+        valType: str,
+        coord: str
+    ) -> tuple[ NDArray, str ]:
+
+        match coord:
+            case "x": coordIdx = 0
+            case "y": coordIdx = 1
+            case "z": coordIdx = 2
+            case _: raise ValueError(
+                f"Coordinate not recognized. Got {coord}."
+            )
+
+        match valType:
+            case "pos": 
+                return self.states[ :, coordIdx ], "Position [$m$]"
+            case "vel":
+                return self.states[ :, 3 + coordIdx ], "Velocity [$m/s$]"
+            case "acc": 
+                return self.accels[ :, coordIdx ], "Acceleration [$m/s^2$]"
+            case _: raise ValueError(
+                f"Value type not recognized. Got {valType}"
+            )
+                
+        
+    def plot_component_comparison(
+        self, 
+        save: bool= False,
+        show: bool= False,
+        name: str | None = REALCOMPONENTS,
+        title: str= "Component Comparison",
+        type1: str = "pos",
+        type2: str = "vel",
+        coords: list[ str ] = [ "x", "y", "z" ]
+        ):      
+    
+        graph = graph_2d()
+        
+        graph.make_figs_axes( rows= len( coords ), cols= 1 )
+
+        graph.set_plot_title( title )
+
+        graph.set_xAxis_labels( "Seconds Since Start [s]", 
+                                axRow= len( coords ) - 1 )
+
+        for row, coord in enumerate( coords ):
+
+            vals1, axisLabel1 = self.get_coordinate_values( type1, coord )
+            vals2, axisLabel2 = self.get_coordinate_values( type2, coord )
+
+            graph.set_yAxis_labels(
+                axRow= row,
+                yAxisLabel= f"{coord}-" + axisLabel1
+            )
+
+            graph.add_lineplot(
+                xVals= self.epochs - self.epochs[0],
+                yVals= vals1,
+                axRow= row
+            )
+            graph.add_twin_lineplot(
+                xVals= self.epochs - self.epochs[0],
+                yVals= vals2,
+                twinAxisLabel = f"{coord}-" + axisLabel2,
+                axRow= row
+            )
+
+        graph.set_axis_grid()
+
+        graph.plot(
+            show= show,
+            save= save,
+            path= self.runDir,
+            fileName= name
+        )
+
+        graph.close()
+
+        
+    
+            
+
         
