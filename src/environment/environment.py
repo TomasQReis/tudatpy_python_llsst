@@ -269,6 +269,12 @@ def make_dependent_variables(
 
     return dependentVariables
 
+# Acceleration noise function.
+def acceleration_noise_vector(
+    noiseSigma: float,
+    seed: int | None = None,
+): pass
+    
 
 class environmentClass ():
     frameOriginBody = ""

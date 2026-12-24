@@ -61,7 +61,7 @@ env_properties:
     level: 3                # :int
     degree: 10               # :int
     custom_flag: 1          # :int (0,1)
-    custom_file: models/gravity/gggrx_420l_formatted.csv         # :str (local path)
+    custom_file: models/gravity/lp150q_formatted.csv         # :str (local path)
 
     orientation: J2000      # :str
 
