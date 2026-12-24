@@ -11,6 +11,7 @@ from tudatpy.astro import time_representation, element_conversion
 from tudatpy.dynamics.environment import SystemOfBodies
 from tudatpy.util import result2array
 from tudatpy.dynamics.propagation_setup import dependent_variable
+from tudatpy.dynamics.propagation_setup.acceleration import AvailableAcceleration 
 
 ### External imports.
 import numpy as np
@@ -256,6 +257,12 @@ def make_dependent_variables(
         dependent_variable.longitude(
             body= mainSpacecraftName,
             central_body= centralBodyName
+        ),
+        # Harmonic acceleration from central body. 
+        dependent_variable.single_acceleration(
+            acceleration_type= AvailableAcceleration.spherical_harmonic_gravity_type,
+            body_undergoing_acceleration= mainSpacecraftName,
+            body_exerting_acceleration= centralBodyName
         )
     ]
     if extraVariables: dependentVariables += extraVariables
@@ -560,7 +567,7 @@ class environmentClass ():
 
             self.arcPropagationSettings = propagation_setup.propagator.multi_arc(
                 single_arc_settings= propagatorSettings,
-                transfer_state_to_next_arc= False
+                transfer_state_to_next_arc= True
             )
         """ else:
             # Settings per arc. Now transfer state to next arc during propagation. 

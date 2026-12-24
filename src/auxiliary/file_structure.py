@@ -40,6 +40,10 @@ KEYBESTCOV          = 'covariance'
 KEYBESTRESULTS      = 'results'
 KEYBESTITER         = 'iteration'
 
+# Analysis files.
+REALACCEL           = "real_accelerations.png"
+REALCOMPONENTS      = "real_components.png"
+
 ### Constant directory prefixes. 
 MULTIARCRUN         = 'multiarc_'
 ARCPREFIX           = 'arc_'
