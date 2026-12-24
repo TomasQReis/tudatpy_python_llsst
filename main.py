@@ -26,7 +26,7 @@ if __name__ == "__main__":
     # Read input file. 
     inputData = yamlInput.from_file( 'inputs/example_input.yaml' )
 
-    realDeg = [ 20, 30, 40 ]
+    realDeg = [ 20, 30, 40, 50 ]
     refStep = [ 5.0, 10.0, 20.0, 40.0 ]
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
     obsInterval = [ 5.0, 10.0, 20.0, 40.0 ]
@@ -61,9 +61,10 @@ if __name__ == "__main__":
                     {'obs_4':['interval', 'count_time']} ]
         ) """
 
+        
 
         ### Multiarc estimator. 
-        if multi := True:
+        if multi := False:
             estimator = multiArcEstimator(
                 inputData= newInput,
                 dayDir= dayPath,
@@ -79,7 +80,7 @@ if __name__ == "__main__":
             )
 
 
-    runDir = 'results/20261222/multiarc_006/'
+    runDir = 'results/20261224/multiarc_001/'
     degree = 10
 
     if tudat := False:
@@ -123,16 +124,21 @@ if __name__ == "__main__":
             save= True )
 
     if plotObservation := False:
-        degree = 30
-
-        runDir = 'results/20261217/multiarc_001/'
 
         plotter = observationPlotter( runDir= runDir )
         plotter.get_propagation( )
         plotter.plot_observation_density( 
             title= 'observation density', 
             degreeSlice= degree + 10 ,
-            show= True )
+            show= False )
 
+    if plotAcceleration := False:
+        plotter = orbitPlotter( runDir= runDir )
+
+        plotter.get_propagation_results() 
+
+        plotter.plot_acceleration_components(
+            show= True
+        )
 
 
