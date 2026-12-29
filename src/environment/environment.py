@@ -16,7 +16,7 @@ from tudatpy.dynamics.propagation_setup.acceleration import AvailableAcceleratio
 ### External imports.
 import numpy as np
 from numpy.typing import NDArray
-import yaml
+from typing import SupportsFloat, SupportsIndex, Sequence
 
 ### Local imports.
 from src.bodies.bodies import spacecraft, groundStation, body
@@ -259,22 +259,107 @@ def make_dependent_variables(
             central_body= centralBodyName
         ),
         # Harmonic acceleration from central body. 
-        dependent_variable.single_acceleration(
-            acceleration_type= AvailableAcceleration.spherical_harmonic_gravity_type,
-            body_undergoing_acceleration= mainSpacecraftName,
-            body_exerting_acceleration= centralBodyName
+        dependent_variable.total_acceleration(
+            body= mainSpacecraftName
         )
     ]
     if extraVariables: dependentVariables += extraVariables
 
     return dependentVariables
 
-# Acceleration noise function.
-def acceleration_noise_vector(
-    noiseSigma: float,
-    seed: int | None = None,
-): pass
+
+class noiseRng():
+    '''Seeded generator of zero-mean Gaussian noise. The noise is generated
+    once on a fixed time grid ( make_normal ) and then looked up by epoch
+    ( get_noise ), so the same epoch always returns the same noise values.
+
+    Example:
+        noise = noiseRng( seed= 1000 )
+        noise.make_normal(
+            startEpoch= 0.0, endEpoch= 100.0, timeStep= 10.0, sigma= 1e-9 )
+        noise.get_noise( 25.0 )    # Row 2, covers 20 s <= time < 30 s.
+
+    Attributes:
+        seed (int): seed of the random number generator.
+        rng (np.random.Generator): numpy random number generator.
+        startEpoch (float): epoch of the first noise sample. Set by make_normal.
+        timeStep (float): time between noise samples. Set by make_normal.
+        noise (NDArray): noise samples, with shape (nSamples, size). Set by
+            make_normal.
+    '''
+
+    def __init__( self, seed: int ) -> None:
+        '''Creates the random number generator.
+
+        Args:
+            seed (int): seed of the generator. The same seed gives the same noise.
+        '''
+        self.seed = seed
+        self.rng = np.random.default_rng( seed= seed )
+
+    def make_normal(
+        self, 
+        startEpoch: float,
+        endEpoch: float,
+        timeStep: float,
+        sigma: float,
+        size: int= 3, 
+        ):
+        '''Generates the noise samples from a zero-mean normal distribution, one
+        row per time step. Calling it again overwrites the previous samples.
+
+        Args:
+            startEpoch (float): epoch of the first sample, in seconds.
+            endEpoch (float): last epoch to be covered by the samples, in seconds.
+            timeStep (float): time between samples, in seconds.
+            sigma (float): standard deviation of the noise, in the units of the
+                noisy quantity (e.g. m/s^2 for accelerations).
+            size (int): number of components per sample. Defaults to 3 (x, y, z).
+        '''
+
+        nSamples = int( ( endEpoch - startEpoch ) // timeStep ) + 1
+
+        self.startEpoch = startEpoch 
+        self.timeStep = timeStep 
+
+        self.noise = self.rng.normal(
+            loc= 0.0,
+            scale= sigma,
+            size= ( nSamples, size )
+        )
+
+
+    def get_noise( self, time: SupportsFloat | SupportsIndex 
+        ) -> NDArray[ np.float64 ] :
+        '''Returns the noise sample at the given epoch. The noise is held constant
+        within each time step (no interpolation). Requires make_normal to have
+        been called first.
+
+        Args:
+            time (float): epoch to evaluate, in seconds. Must be a float,
+                other types fail the assertion.
+
+        Returns:
+            NDArray: noise values at the given epoch, with shape (size,).
+
+        Raises:
+            ValueError: if time is before the start epoch.
+            IndexError: if time is past the last generated sample.
+        '''
+        assert isinstance( time, float )
+        
+        if time < self.startEpoch: 
+            raise ValueError(
+                f'given time before start epoch, got: {time}\n'
+                f'Start epoch: {self.startEpoch}'
+            )
+
+        # Index based off starting epoch and time step. 
+        index = int( ( time - self.startEpoch ) // self.timeStep )
+
+        return self.noise[ index, : ]
     
+
 
 class environmentClass ():
     frameOriginBody = ""
@@ -727,16 +812,40 @@ class environmentClass ():
 
         return finalStates 
 
+    # Add noise to acceleration settings.
+    def make_noise( self, seed: int, sigma: float ):
+
+        rngList = []
+
+        # Adds zero-mean noise acceleration to vehicle settings. 
+        for i, _ in enumerate( self.spacecrafts ):
+            rng = noiseRng( seed= seed + i )
+            rng.make_normal(
+                startEpoch= float( self.simStartEpoch ),
+                endEpoch= float( self.simEndEpoch ),
+                timeStep= float( self.timeStep ) ,
+                sigma= sigma
+            )
+
+            rngList.append( rng )
+
+        return rngList
+
     # Getter for specific arc propagation settings. 
     def single_arc_propagation_settings( self, arcNum:int ):
         print( len( self.perArcPropSettings ) )
         return self.perArcPropSettings[ arcNum ]
 
-    def save_global_propagation( self, saveDir: str ):
+    def save_global_propagation( 
+        self, 
+        saveDir: str,
+        filename: str | None = None ):
         """Saves the real states to a binary file using the tudat function."""
 
+        if filename is None: filename = REALARC
+
         self.propagationResults.save_to_binary(
-            path= saveDir + REALARC
+            path= saveDir + filename
         ) 
 
         self.save_arc_epochs( saveDir, self.propagationResults )
