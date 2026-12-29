@@ -25,6 +25,8 @@ est_properties:
   est_degree: <est_degree>                    # :int 
   max_iters: <max_iters>                      # :int
   max_resid: <max_resid>                      # :float
+  noise_seed: <noise_seed>                    # :int
+  accel_sigma: <accel_sigma>                  # :float
   state_offset:     # Initial state offset. 
     - <x_offset>    # m
     - <y_offset>
