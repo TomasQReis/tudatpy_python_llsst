@@ -2,12 +2,11 @@
 from src.auxiliary.file_structure import *
 from src.observations.observation_class import *
 from src.auxiliary.memory import *
+from src.environment.environment import *
 
 from src.observations.n_way_doppler import \
     oneWayDopplerObservationsClass
 
-from src.environment.environment import \
-    environmentClass, ARCPREFIX, make_dependent_variables, match_name_body
 from src.environment.moon_environment import moonEnvironment
 from src.estimation.input import yamlInput, date_to_seconds, OBSTYPES
 from src.bodies.bodies import spacecraft, groundStation
@@ -79,6 +78,8 @@ def exe_arcwise_normal_eqs(
 
     arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arc )
 
+    # Why creating new arc here??? 
+    # Just read off files from previous estimation step.
     arcEstimator = singleArcEstimator( inputData, arcDir, runDir )
     arcEstimator.run_arc_normal_eqs( iteration= iteration )
 
@@ -263,8 +264,6 @@ class multiArcEstimator( ): # =================================================
         zerothEstimate: bool= True            
     ) -> None: 
 
-        
-
         spice.load_standard_kernels()
 
         if zerothEstimate:
@@ -297,6 +296,8 @@ class multiArcEstimator( ): # =================================================
         self.parse_input()
 
         self.runLog = self.runDir + MEMORYLOG
+
+        self.noiseRng = None
     
     def parse_input( self ):
 
@@ -436,6 +437,9 @@ class multiArcEstimator( ): # =================================================
         self.make_spacecraft()
         self.make_ground_stations()
 
+        # Acceleration noise false by default. 
+        accNoise = False
+
         match envType:
             case 'global': 
                 arcLength = envProperties[ 'arc_len' ]
@@ -484,11 +488,10 @@ class multiArcEstimator( ): # =================================================
                 f"Environment central body not recognized: {self.centralBody}"
             )
 
+        
         env.make_propagation_settings(
-            dependentVariables= make_dependent_variables(
-                mainSpacecraftName= self.scList[0].name,
-                centralBodyName= env.frameOriginBody,
-                extraVariables= None
+            dependentVariables= env.make_dependent_variables(
+                centralBodyName= env.frameOriginBody
             ),
             keepEnvironment= keepEnv,
         )
@@ -528,6 +531,7 @@ class multiArcEstimator( ): # =================================================
                 )
 
         log_memory( self.runLog, stage= "reality simulated" )
+
         # Saves input.
         self.inputData.save_input( filePath= self.runDir )
 
@@ -642,6 +646,27 @@ class multiArcEstimator( ): # =================================================
                 runDir= self.runDir, lightTimeMargin= self.obsMargin 
             )
 
+    def make_acceleration_noise( self ):
+
+        # Global start and end epochs. 
+        startEpoch  = self.estimationProperties[ 'start_epoch' ]
+        endEpoch    = self.estimationProperties[ 'start_epoch' ] + \
+                         date_to_seconds( 
+                            date= self.estimationProperties[ 'total_len' ] )
+        step        = self.envRealProperties[ 'step' ]
+
+        seed        = self.estimationProperties[ 'noise_seed' ]
+        sigma       = self.estimationProperties[ 'accel_sigma' ]
+
+        # Makes noise for acceleration measurements. 
+        self.noiseRng = noiseRng( seed= seed )
+        self.noiseRng.make_normal(
+            startEpoch= startEpoch,
+            endEpoch= endEpoch,
+            timeStep= step,
+            sigma= sigma
+        )
+
     def make_arc_parameters( 
         self, 
         env: environmentClass
@@ -726,7 +751,6 @@ class multiArcEstimator( ): # =================================================
         self,
         endArc: int | None= None,
         startArc: int= 0,
-        cpuMargin: int= 4,
         maxWorkers: int | None= None,
         ) -> int:
         """
@@ -806,9 +830,7 @@ class multiArcEstimator( ): # =================================================
                 arc, 
                 arcPeaks[ arc ], 
                 self.iteration,
-                obsNum= get_obs_num(
-                    obsPath= self.runDir + ARCPREFIX + f'{arc:03d}/' + OBSARC
-                ) )
+                opType= 'estimate' )
         if arcPeaks:
             # Upper bound of total memory during the arc phase: the largest
             # peaks of maxWorkers arcs running at the same time.
@@ -910,9 +932,8 @@ class multiArcEstimator( ): # =================================================
                 arc, 
                 arcPeaks[ arc ], 
                 self.iteration,
-                obsNum= get_obs_num(
-                    obsPath= self.runDir + ARCPREFIX + f'{arc:03d}/' + OBSARC
-                ) )
+                opType= 'norm. eqs.'
+            )
         if arcPeaks:
             # Upper bound of total memory during the arc phase: the largest
             # peaks of maxWorkers arcs running at the same time.
@@ -1440,10 +1461,12 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         self.inputData = inputData
         self.arcDir = arcDir
         self.runDir = runDir
+        self.noiseRng = None
 
         self.parse_input()
 
         spice.load_standard_kernels()
+
 
     ### CHECKED 
     def get_arc_real_inital_state( self ):
@@ -1479,13 +1502,16 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         # Return offset. 
         return initialState + np.tile( stateOffset, spacecraftNum )
 
-
     ### CHECKED 
     def make_arc_environment( 
         self, 
         initialState: NDArray,
         iteration: int
         ): 
+
+        # Make acceleration noise. 
+        self.make_acceleration_noise()
+
         # Make arc-wise reference environment. 
         self.envRef = self.make_environment( 
             envProperties= self.envRefProperties,
@@ -1494,17 +1520,64 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
             iteration= iteration
         )
 
+        # If noise accelration sigma is > 0 applies acceleration noise. 
+        if self.estimationProperties[ 'accel_sigma' ] > 0:
+            accNoise = True
+            self.make_acceleration_noise()
+        else: accNoise = False
+
         # Make reference environment propagation settings. 
+        # NOTE: This is already done in make_environment. 
+        # CArefull!!! It overwrites anything done in that step. 
         self.envRef.make_propagation_settings(
-            dependentVariables= make_dependent_variables(
-                mainSpacecraftName= self.scList[0].name,
+            dependentVariables= self.envRef.make_dependent_variables(
                 centralBodyName= self.envRef.frameOriginBody,
                 extraVariables= None
             ),
             importInitialStates= True,
-            initialStatesArray= initialState
+            initialStatesArray= initialState,
+
+            accNoise= accNoise,
+            rng= self.noiseRng
         )
 
+    def simulate_arc_propagation( 
+        self,
+        iteration: int,
+        save: bool= True
+        ):
+        '''Verification method. Propagates arc reference environment.'''
+
+        # Path for initial state best estimate.
+        arcParametersPath = self.arcDir + ARCPARAMSFILE
+
+        # Imports initial state if a better estimate does not exist. 
+        if Path( arcParametersPath ).is_file():
+            arcState = load_last_arcwise_estimate( 
+                arcDir= self.arcDir, fileName= ARCPARAMSFILE )
+        else:
+            arcState = self.get_arc_offset_initial_state(
+                stateOffset= self.estimationProperties['state_offset']
+            )
+            # TODO: Generalize for initial parameters. 
+            log_arcwise_parameters( 
+                filePath= self.arcDir + ARCPARAMSFILE, iteration= 0,
+                arcParameters= arcState 
+            )
+
+        
+        # Reference environment. 
+        self.make_arc_environment( 
+            initialState= arcState,
+            iteration= iteration,
+        )
+
+        self.envRef.propagate_global()
+
+        if save: self.envRef.save_global_propagation(
+            saveDir= self.arcDir,
+            filename= REFARC
+        )
     
     ### CHECKED (At least working as it should)
     def get_arc_observations( self ):
@@ -1684,7 +1757,6 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
                 estimateInput= estimationInput
             )
             
-
     def run_arc_normal_eqs( 
         self,
         iteration: int,
@@ -1744,7 +1816,7 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
             stateEstimate= False,
             parameterSet= arcGlobalParameterSet
         )
-        # Estimate 
+        # Estimate. 
         estimatorOut = estimator.perform_estimation( estimatorInput )
 
         assert isinstance( estimatorOut, EstimationOutput )

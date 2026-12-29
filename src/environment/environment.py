@@ -258,11 +258,13 @@ def make_dependent_variables(
             body= mainSpacecraftName,
             central_body= centralBodyName
         ),
-        # Harmonic acceleration from central body. 
+        # Accelerations on spacecraft. 
         dependent_variable.total_acceleration(
             body= mainSpacecraftName
         )
     ]
+    # Add acceleration dependent variables for each spacecraft. 
+
     if extraVariables: dependentVariables += extraVariables
 
     return dependentVariables
@@ -329,7 +331,9 @@ class noiseRng():
         )
 
 
-    def get_noise( self, time: SupportsFloat | SupportsIndex 
+    def get_noise( 
+        self, 
+        time: SupportsFloat | SupportsIndex 
         ) -> NDArray[ np.float64 ] :
         '''Returns the noise sample at the given epoch. The noise is held constant
         within each time step (no interpolation). Requires make_normal to have
@@ -398,6 +402,7 @@ class environmentClass ():
         self.customHarmonicsBool = customHarmonicsBool
         self.customHarmonicsFile = customHarmonicsFile
         self.harmonicsMaxDegree  = harmonicsMaxDegree
+
         
         self.systemOfBodies: SystemOfBodies
         self.accelerationSettings: dict
@@ -543,11 +548,21 @@ class environmentClass ():
             keepEnvironment: bool= False,
 
             importInitialStates: bool= False,
-            initialStatesArray: NDArray= np.array( [] ) 
+            initialStatesArray: NDArray= np.array( [] ),
+
+            accNoise: bool = False,
+            rng: noiseRng | None = None
         ):
 
         # Selects propagation level. 
         self.select_propagation_level( )
+
+        # Empty noise settings.
+        noiseSettings = {}
+
+        # Adds noise if desired. 
+        if rng is not None and accNoise: 
+            noiseSettings = self.make_accel_noise( rng= rng )
     
         # Bodies to propagate. 
         bodiesToPropagate = [spacecraft.name for spacecraft in self.spacecrafts]
@@ -557,7 +572,12 @@ class environmentClass ():
 
         # Spacecraft acceleration settings. 
         spacecraftAccelerationSettings = {
-            spacecraft.name : self.accelerationSettings for spacecraft in self.spacecrafts }
+            spacecraft.name : {
+                **self.accelerationSettings, **noiseSettings.get( 
+                    spacecraft.name, {} ) 
+                }
+            for spacecraft in self.spacecrafts }
+
     
         # Create acceleration models. 
         acccelerationModels = propagation_setup.create_acceleration_models(
@@ -696,6 +716,47 @@ class environmentClass ():
         if keepEnvironment:
             self.arcPropagationSettings.processing_settings.set_integrated_result = True
 
+    def make_dependent_variables(
+        self,
+        centralBodyName: str,
+        extraVariables: list[ 
+            dependent_variable.SingleDependentVariableSaveSettings ] | None= None 
+        ):
+        '''Creates list of dependent variables. By default only adds latitude
+        and longitude on the central body of the run. Additional variables must
+        be fully defined according to tudatpy.dynamics.propagation_setup.dependent_variables.
+        
+        Args:
+            mainSpacecraftName (str): Name of spacecraft to measure lat/lon of.
+            centralBodyName (str): Name of central body.
+            extraVariables (list[SingleDependentVariableSaveSettings]): List of additional dependent variable settings. 
+        '''
+        # Dependent variables list.
+        dependentVariables = [
+            dependent_variable.latitude(
+                body= self.spacecrafts[0].name,
+                central_body= centralBodyName
+            ),
+            dependent_variable.longitude(
+                body= self.spacecrafts[0].name,
+                central_body= centralBodyName
+            ),
+            # Accelerations on spacecraft. 
+        ]
+        # Add acceleration dependent variables for each spacecraft. 
+        for sc in self.spacecrafts:
+            dependentVariables.append(
+                dependent_variable.total_acceleration(
+                    body= sc.name
+                )
+            )
+    
+        if extraVariables: dependentVariables += extraVariables
+    
+        return dependentVariables
+
+    
+
     # Dynamics propagator. 
     def propagate_global( self ):
     
@@ -812,24 +873,18 @@ class environmentClass ():
 
         return finalStates 
 
-    # Add noise to acceleration settings.
-    def make_noise( self, seed: int, sigma: float ):
+    def make_accel_noise( self, rng: noiseRng ):
 
-        rngList = []
+        noiseSettings = {}
 
-        # Adds zero-mean noise acceleration to vehicle settings. 
-        for i, _ in enumerate( self.spacecrafts ):
-            rng = noiseRng( seed= seed + i )
-            rng.make_normal(
-                startEpoch= float( self.simStartEpoch ),
-                endEpoch= float( self.simEndEpoch ),
-                timeStep= float( self.timeStep ) ,
-                sigma= sigma
-            )
+        # Adds custom acceleration noise to each spacecraft's acceleration. 
+        for sc in self.spacecrafts:
+            noiseSettings[ sc.name ] = {
+                sc.name: [propagation_setup.acceleration.custom_acceleration(
+                                    rng.get_noise ) ]
+            } 
 
-            rngList.append( rng )
-
-        return rngList
+        return noiseSettings
 
     # Getter for specific arc propagation settings. 
     def single_arc_propagation_settings( self, arcNum:int ):

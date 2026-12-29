@@ -215,7 +215,6 @@ def get_flags( filePath: str, starter: str= '#- ', flags: list[ str ]= ['FCORRMA
     return flagsVals
 
 
-
 def load_harmonics_data(
     runDir: str
     ) -> tuple[ list[ harmonicsClass ], list[ str ] ]: 
@@ -242,6 +241,54 @@ def load_harmonics_data(
 
     return harmsList, keysList
 
+
+# NOTE: MADE BY AI.
+def get_matched_epochs(
+    epochs1: NDArray,
+    epochs2: NDArray,
+    tolerance: float= 1e-6
+) -> NDArray:
+    """
+    Finds which epochs of the larger array also appear in the smaller array.
+    Epochs match if they differ by no more than the tolerance, which only
+    serves to absorb floating point rounding.
+
+    Example:
+        get_matched_epochs( [0., 10., 20., 30.], [10., 30.] ) -> [1, 3]
+
+    Args:
+        epochs1 (NDArray): one-dimensional array of epochs.
+        epochs2 (NDArray): one-dimensional array of epochs.
+        tolerance (float): largest difference between matching epochs, in
+            seconds. Should be well below the epoch spacing. Defaults to 1e-6,
+            a few times the float spacing of J2000 epochs (1.2e-7 at 1e9 s).
+
+    Returns:
+        NDArray: indices of the matching epochs in the larger array, in
+            ascending order. If both are the same size, indices are of epochs1.
+    """
+    # Determines which array is larger.
+    if np.size( epochs1 ) >= np.size( epochs2 ):
+        largerEpochs = epochs1
+        smallerEpochs = epochs2
+    else:
+        largerEpochs = epochs2
+        smallerEpochs = epochs1
+
+    # Range of values that each epoch of the larger array can match with.
+    lowerBounds = np.asarray( largerEpochs ) - tolerance
+    upperBounds = np.asarray( largerEpochs ) + tolerance
+
+    # Counts the smaller array epochs below each bound. If the counts differ,
+    # there is an epoch between the bounds, i.e. a match.
+    sortedEpochs = np.sort( smallerEpochs )
+    countBelowLower = np.searchsorted( sortedEpochs, lowerBounds, side= 'left' )
+    countBelowUpper = np.searchsorted( sortedEpochs, upperBounds, side= 'right' )
+
+    isMatched = countBelowUpper > countBelowLower
+    matchedIdx = np.flatnonzero( isMatched )
+
+    return matchedIdx
 
 
 class gravAnomMapper():
@@ -975,12 +1022,13 @@ class orbitPlotter():
         startArc: int = 0,
         endArc: int | None= None,
         propPath: str | None = None, 
+        propName: str | None = None,
         multiArc: bool= True 
         ) :
 
         self.epochs = np.empty( 0 )
         self.states = np.empty( (0,6) )
-        self.accels = np.empty( (0,3) ) 
+        self.accels = np.empty( (0,6) ) #TODO: Make size dependent on sc num.
 
         if endArc is None:
             endArc = get_highest_folder(
@@ -990,6 +1038,11 @@ class orbitPlotter():
         
         check_arc_sweep( self.runDir, startArc, endArc )
 
+        # Check if no propName. Reads reality in default case. 
+        if propName is None:
+            propName = REALARC
+
+        # Checks for specific propagation (.tudat) file for analysis.
         if propPath is not None:
             dependents = result2array( SingleArcSimulationResults.load_from_binary( # type: ignore
                 path= propPath
@@ -1000,9 +1053,9 @@ class orbitPlotter():
 
             self.epochs = dependents[ :, 0 ]
             self.states = states[ :, 1:7 ]
-            self.accels = dependents[ :, 3:6 ]
+            self.accels = dependents[ :, 3:9 ] #TODO: Make dependent on sc num.
 
-        
+        # If multi-arc, sweeps through all arcs in runDir. 
         if multiArc:
             # Sweeps through arcs. 
             for arc in range( endArc + 1 ):
@@ -1014,17 +1067,18 @@ class orbitPlotter():
                 )
                 # Extracts prop data in array format.
                 dependents = result2array( SingleArcSimulationResults.load_from_binary( # type: ignore
-                    path= arcPath + REALARC
+                    path= arcPath + propName
                 ).dependent_variable_history ) 
                 states = result2array( SingleArcSimulationResults.load_from_binary( # type: ignore
-                    path= arcPath + REALARC
+                    path= arcPath + propName
                 ).state_history )
 
                 # Adds data to attributes.
                 # Follows ordering of make_dependent_variables in environment.py
                 self.epochs = np.concat( ( self.epochs, dependents[ :, 0 ] ) )
                 self.states = np.vstack( ( self.states, states[ :, 1:7 ] ))
-                self.accels = np.vstack( ( self.accels, dependents[ :, 3:6 ] ) )
+                #TODO: Make size dependent on sc num.
+                self.accels = np.vstack( ( self.accels, dependents[ :, 3:9 ] ) )
 
         return dependents
 
@@ -1088,7 +1142,13 @@ class orbitPlotter():
             graph.add_lineplot(
                     xVals= self.epochs - self.epochs[0],
                     yVals= self.accels[:, i],
-                    label= "",
+                    label= "First SC",
+                    axRow= i ,
+                )
+            graph.add_lineplot(
+                    xVals= self.epochs - self.epochs[0],
+                    yVals= self.accels[:, 3+i],
+                    label= "Second SC",
                     axRow= i ,
                 )
         
@@ -1126,10 +1186,9 @@ class orbitPlotter():
                 return self.accels[ :, coordIdx ], "Acceleration [$m/s^2$]"
             case _: raise ValueError(
                 f"Value type not recognized. Got {valType}"
-            )
-                
+            ) 
         
-    def plot_component_comparison(
+    def plot_per_component_comparison(
         self, 
         save: bool= False,
         show: bool= False,
@@ -1182,8 +1241,77 @@ class orbitPlotter():
 
         graph.close()
 
-        
+    def plot_vs_other(
+        self,
+        other: orbitPlotter,
+        save: bool= False,
+        show: bool= False,
+        selfLabel: str = 'Real Prop',
+        name: str | None = COMPARISONPLOT,
+        title: str = 'Difference Plot', 
+        type: str = "pos",
+        absolute: bool = False,
+        coords: list[ str ] = [ "x", "y", "z" ]
+    ):
+        graph = graph_2d()
+                
+        graph.make_figs_axes( rows= len( coords ), cols= 1 )
+
+        if absolute: title = 'Absolute ' + title
+        graph.set_plot_title( title )
+
+        graph.set_xAxis_labels( "Seconds Since Start [s]", 
+                                axRow= len( coords ) - 1 )
+
+        for row, coord in enumerate( coords ):
+
+            valsSelf, axisLabel = self.get_coordinate_values( type, coord )
+            valsOther, _ = other.get_coordinate_values( type, coord )
+
+            # Finds matching epochs. 
+            matchIndex = get_matched_epochs( 
+                epochs1= self.epochs, epochs2= other.epochs )
+
+            # Checks who's the bigger set of values. 
+            if np.size( valsSelf ) >= np.size( valsOther ):
+                if absolute: yVals = np.abs( 
+                    valsSelf[ matchIndex ] - valsOther )
+                else: yVals = valsSelf[ matchIndex ] - valsOther 
+                
+                xVals = other.epochs - other.epochs[ 0 ]
+            else: 
+                if absolute: yVals = np.abs( 
+                    valsOther[ matchIndex ] - valsSelf )
+                else: yVals = valsOther[ matchIndex ] - valsSelf 
+
+                xVals = self.epochs - self.epochs[ 0 ]
+
+            graph.set_yAxis_labels(
+                axRow= row,
+                yAxisLabel= f"{coord}-" + axisLabel
+            )
+
+            graph.add_lineplot(
+                xVals= xVals,
+                yVals= yVals,
+                axRow= row,
+                label= selfLabel
+            )
+
+        graph.set_axis_grid()
+        graph.set_axis_legend()
+
+        graph.plot(
+            show= show,
+            save= save,
+            path= self.runDir,
+            fileName= name
+        )
+
+        graph.close()
     
-            
+
+
+
 
         

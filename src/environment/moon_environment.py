@@ -41,6 +41,7 @@ class moonEnvironment ( environmentClass ):
                     harmonicsDegree= self.harmonicsMaxDegree
                 )
 
+
     def make_level_01_acceleration_settings ( self ):
         # Acceleration settings dict. 
         self.accelerationSettings = dict(
@@ -60,12 +61,12 @@ class moonEnvironment ( environmentClass ):
 
     def make_level_03_acceleration_settings ( self, harmonicsDegree: int= 10 ):
         # Acceleration settings dict. 
-            self.accelerationSettings = dict(
-                Moon    = [propagation_setup.acceleration.spherical_harmonic_gravity(
-                    harmonicsDegree, harmonicsDegree)],
-                Earth   = [propagation_setup.acceleration.point_mass_gravity()],
-                Sun     = [propagation_setup.acceleration.point_mass_gravity()],
-                Jupiter = [propagation_setup.acceleration.point_mass_gravity()]
+        self.accelerationSettings = dict(
+            Moon    = [propagation_setup.acceleration.spherical_harmonic_gravity(
+                harmonicsDegree, harmonicsDegree)],
+            Earth   = [propagation_setup.acceleration.point_mass_gravity()],
+            Sun     = [propagation_setup.acceleration.point_mass_gravity()],
+            Jupiter = [propagation_setup.acceleration.point_mass_gravity()]
             )
 
 

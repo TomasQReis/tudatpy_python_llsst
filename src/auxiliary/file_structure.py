@@ -5,9 +5,10 @@ import re
 
 
 ### Constant filenames.
-# Arc-specific
-REALARC             = 'arc_prop_results'
+# Propagation files
+REALARC             = 'arc_real_prop'
 REALGLOBAL          = 'global_prop_results'
+REFARC              = 'arc_ref_prop'
 OBSARC              = 'arc_obs'
 ARCBOUNDS           = 'arc_limits.csv'
 ESTIMATEARCOUT      = 'arc_estimate_out'
@@ -43,10 +44,11 @@ KEYBESTITER         = 'iteration'
 # Analysis files.
 REALACCEL           = "real_accelerations.png"
 REALCOMPONENTS      = "real_components.png"
+COMPARISONPLOT      = 'comparison.png'
 
-### Constant directory prefixes. 
+### Standard directories. 
 MULTIARCRUN         = 'multiarc_'
-ARCPREFIX           = 'arc_'
+ARCPREFIX           = 'arc-props/arc_'
 ITERATIONHISTORY    = 'iters_log/'
 SETPREFIX           = "set_"
 SETINFO             = 'outcomes.txt'

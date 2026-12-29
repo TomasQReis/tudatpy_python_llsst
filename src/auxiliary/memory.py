@@ -70,13 +70,18 @@ def log_memory(
         file.write( f'{datetime.now():%H:%M:%S}  {iterText:>5}  {stage:<32}{current:8.2f}{peak:9.2f}\n' )
 
 
-def log_arc_peak( logPath: str, arc: int, peakGB: float, iteration: int, obsNum: int ) -> None:
+def log_arc_peak( 
+        logPath: str, 
+        arc: int, 
+        peakGB: float, 
+        iteration: int,
+        opType: str ) -> None:
     """Appends the peak memory reported by an arc process to the run memory log."""
     if not Path( logPath ).exists():
         log_memory( logPath, 'log created', iteration )
     with open( logPath, 'a' ) as file:
         file.write( f'{datetime.now():%H:%M:%S}  {iteration:>5}  '
-                    f'{f"arc {arc} estimate":<16}{f"obsNum {obsNum}":<16}'
+                    f'{f"arc {arc} {opType}":<32}'
                     f'{"":>8}{peakGB:9.2f}\n' )
 
 
