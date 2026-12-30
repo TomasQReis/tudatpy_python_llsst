@@ -31,18 +31,21 @@ if __name__ == "__main__":
     realStep = [ 1.0, 2.0, 5.0, 10.0 ]
     obsInterval = [ 5.0, 10.0, 20.0, 40.0 ]
     arcLens = np.array( [ 0.5 ] ) * 24*60**2
+    sigmas = [ 0.0, 0.00001 ]
 
-    
-
-    for val in arcLens:
+    for val in sigmas:
         newInput = copy.deepcopy( inputData )
 
         newInput.alter_data(
             value= float( val ),
-            keys= ['env_properties', 'real_env', 'arc_len' ]
+            keys= ['est_properties', 'accel_sigma' ]
         )
-        
+
         """ newInput.alter_data(
+            value= 1,
+            keys= ['est_properties', 'max_iters' ]
+        )
+        newInput.alter_data(
             value= val,
             keys= ['env_properties', 'real_env', 'degree' ]
         )
@@ -53,13 +56,8 @@ if __name__ == "__main__":
         newInput.alter_data(
             value= val,
             keys= ['est_properties', 'est_degree' ]
-        ) """
-
-        """ print( get_max_workers( 
-            globalParams= sum( get_coefficient_index( val2 ) ),
-            arcLen= 1 ) ) """
-        
-        """ newInput.alter_data(
+        )
+        newInput.alter_data(
             value= val,
             keys= [ 'obs_properties', 
                     {'obs_1':['interval', 'count_time']},
@@ -68,38 +66,37 @@ if __name__ == "__main__":
                     {'obs_4':['interval', 'count_time']} ]
         ) """
 
-        
-
+    
         ### Multiarc estimator. 
-        if multi := False:
+        if multi := True:
             estimator = multiArcEstimator(
                 inputData= newInput,
                 dayDir= dayPath,
                 zerothEstimate= True,
-                runDir= 'results/20261229/multiarc_001/',
+                runDir= 'results/20261230/multiarc_001/',
             )
 
-            estimator.simulate_reality()
+            """ estimator.simulate_reality()
             estimator.simulate_observations()
             estimator.make_acceleration_noise()
-            estimator.initial_harmonic_estimate()
+            estimator.initial_harmonic_estimate() """
 
-            """ estimator.run_multiarc_estimation( 
+            estimator.run_multiarc_estimation( 
                 maxIters= 3,
                 minResidual= 1e-14,
                 maxWorkers= 3 
-            ) """
+            )
     
-    day = 20261229
-    multiarc = 6
+    day = 20261230
+    multiarc = 3
+    degree = 5
 
     for i, arc in enumerate( range( 2 ) ):
 
-        degree = realDeg[i]
         runDir = f'results/{day}/multiarc_{multiarc:03d}/'  
         arcDir = runDir + ARCPREFIX + f'{arc:03d}/'
 
-        if propagRef := True:
+        if propagRef := False:
             singleArc = singleArcEstimator(
                 inputData= yamlInput.from_file(
                     inputPath= runDir + 'input.yaml' ),
@@ -128,13 +125,13 @@ if __name__ == "__main__":
                 show= True
             )
 
-        if plotAnom := False:
+    if plotAnom := True:
 
             mapper = gravAnomMapper( runDir, degree )
 
             mapper.load_data()
             mapper.map_estimated(
-                save= False
+                save= True
             )
             mapper.map_difference( 
                 difference= 'est', name= 'estimated_anomaly_difference.png', 
@@ -145,7 +142,7 @@ if __name__ == "__main__":
                 difference= 'est', name= 'estimated_anomaly_error.png', 
                 save= True )
             
-        if plotRMS := False:
+    if plotRMS := False:
 
             plotter = harmonicsRmsPlotter(
                 runDir = runDir )
@@ -155,7 +152,7 @@ if __name__ == "__main__":
                 show= False,
                 save= True )
 
-        if plotObservation := False:
+    if plotObservation := False:
 
             plotter = observationPlotter( runDir= runDir )
             plotter.get_propagation( )
@@ -164,7 +161,7 @@ if __name__ == "__main__":
                 degreeSlice= degree + 10 ,
                 save= True )
 
-    if plotAcceleration := True:
+    if plotAcceleration := False:
         plotterReal = orbitPlotter( runDir= f'results/{day}/multiarc_002/' )
         plotterRef1 = orbitPlotter( runDir= runDir )
         plotterRef2 = orbitPlotter( runDir= f'results/{day}/multiarc_005/'   )
