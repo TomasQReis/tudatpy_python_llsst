@@ -55,7 +55,8 @@ def exe_arcwise_estimate(
         tuple[int, float]: Arc number and peak memory of the arc process in GB.
     """
 
-    arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arc )
+    arcDir = make_folder( 
+        path= runDir + ARCSFOLDER, prefix= ARCPREFIX, number= arc )
 
     arcEstimator = singleArcEstimator( inputData, arcDir, runDir )
     arcEstimator.run_arc_estimate( iteration= iteration )
@@ -76,7 +77,8 @@ def exe_arcwise_normal_eqs(
         tuple[int, float]: Arc number and peak memory of the arc process in GB.
     """
 
-    arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arc )
+    arcDir = make_folder( 
+        path= runDir + ARCSFOLDER, prefix= ARCPREFIX, number= arc )
 
     # Why creating new arc here??? 
     # Just read off files from previous estimation step.
@@ -220,11 +222,12 @@ def check_arc_sweep( runDir: str, startArc: int, endArc: int ):
             'End arc is before starting arc: \n' \
             f'startArc: {startArc} --- endArc:{endArc}'
         )
-    if endArc > get_highest_folder( path= runDir, prefix= ARCPREFIX ):
+    if endArc > get_highest_folder( path= runDir + ARCSFOLDER, 
+                                    prefix= ARCPREFIX ):
         raise ValueError(
             'End arc is larger than available arcs.\n' \
             f'endArc:{endArc} -- largest arc:{get_highest_folder( 
-                path= runDir, prefix= ARCPREFIX ) }'
+                path= runDir + ARCSFOLDER, prefix= ARCPREFIX ) }'
         )
 
 def check_convergence( 
@@ -646,27 +649,6 @@ class multiArcEstimator( ): # =================================================
                 runDir= self.runDir, lightTimeMargin= self.obsMargin 
             )
 
-    def make_acceleration_noise( self ):
-
-        # Global start and end epochs. 
-        startEpoch  = self.estimationProperties[ 'start_epoch' ]
-        endEpoch    = self.estimationProperties[ 'start_epoch' ] + \
-                         date_to_seconds( 
-                            date= self.estimationProperties[ 'total_len' ] )
-        step        = self.envRealProperties[ 'step' ]
-
-        seed        = self.estimationProperties[ 'noise_seed' ]
-        sigma       = self.estimationProperties[ 'accel_sigma' ]
-
-        # Makes noise for acceleration measurements. 
-        self.noiseRng = noiseRng( seed= seed )
-        self.noiseRng.make_normal(
-            startEpoch= startEpoch,
-            endEpoch= endEpoch,
-            timeStep= step,
-            sigma= sigma
-        )
-
     def make_arc_parameters( 
         self, 
         env: environmentClass
@@ -734,7 +716,8 @@ class multiArcEstimator( ): # =================================================
         for arcIndx in range( startArc, endArc + 1 ):
             # Single arc folder. 
             arcDir = make_folder( 
-                path= self.runDir, prefix= ARCPREFIX, number= arcIndx
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX, 
+                number= arcIndx
             )
 
             # Reads saved values. 
@@ -773,7 +756,8 @@ class multiArcEstimator( ): # =================================================
                 processes killed, e.g. by running out of memory).
         """
         if endArc is None:
-            endArc = get_highest_folder( path= self.runDir, prefix= ARCPREFIX )
+            endArc = get_highest_folder( 
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX )
             
         check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
@@ -787,7 +771,7 @@ class multiArcEstimator( ): # =================================================
         
         maxWorkers = get_max_workers(
                     globalParams= self.get_global_param_num(),
-                    arcLen= (self.envReal.arcLength),
+                    arcLen= self.envRealProperties[ 'arc_len' ],   
                     safety= 0.0
                 )
                 
@@ -874,7 +858,8 @@ class multiArcEstimator( ): # =================================================
                 processes killed, e.g. by running out of memory).
         """
         if endArc is None:
-            endArc = get_highest_folder( path= self.runDir, prefix= ARCPREFIX )
+            endArc = get_highest_folder( 
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX )
             
         check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
@@ -889,7 +874,7 @@ class multiArcEstimator( ): # =================================================
         # TODO: Margin should be made into something that depends on expected memory usage.  
         maxWorkers = get_max_workers(
             globalParams= self.get_global_param_num(),
-            arcLen= (self.envReal.arcLength),
+            arcLen= self.envRealProperties[ 'arc_len' ],
             safety= 0.0
         )
         
@@ -1067,7 +1052,7 @@ class multiArcEstimator( ): # =================================================
 
         if not endArc: 
             endArc = get_highest_folder( 
-                path= self.runDir, prefix= ARCPREFIX )
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX )
         check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
@@ -1097,13 +1082,13 @@ class multiArcEstimator( ): # =================================================
 
         if not endArc: 
             endArc = get_highest_folder( 
-                path= self.runDir, prefix= ARCPREFIX )
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX )
         check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
         for arc in range( startArc, endArc + 1):
             arcDir = make_folder( 
-                path= self.runDir, prefix= ARCPREFIX, number= arc 
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX, number= arc 
             )
             # Load arc split normal equations.
             arcEqs = np.load( file= arcDir + ARCNORMALEQS )
@@ -1138,7 +1123,7 @@ class multiArcEstimator( ): # =================================================
     ):
         if not endArc: 
             endArc = get_highest_folder( 
-                path= self.runDir, prefix= ARCPREFIX )
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX )
         check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
 
@@ -1149,7 +1134,7 @@ class multiArcEstimator( ): # =================================================
         
         # Sweep arcs.
         for arc in range( startArc, endArc + 1):
-            arcDir = make_folder( self.runDir, ARCPREFIX, arc )
+            arcDir = make_folder( self.runDir + ARCSFOLDER, ARCPREFIX, arc )
 
             # Load previous iteration residuals. 
             lastResidData = load_last_arcwise_estimate( 
@@ -1269,7 +1254,7 @@ class multiArcEstimator( ): # =================================================
 
         if not endArc: 
             endArc = get_highest_folder( 
-                path= self.runDir, prefix= ARCPREFIX )
+                path= self.runDir + ARCSFOLDER, prefix= ARCPREFIX )
         check_arc_sweep( 
             runDir= self.runDir, startArc= startArc, endArc= endArc )
         
@@ -1277,7 +1262,7 @@ class multiArcEstimator( ): # =================================================
         for arc in range( startArc, endArc + 1):
             # Arc directory. 
             arcParamsFile = make_folder( 
-                self.runDir, ARCPREFIX, arc ) + ARCPARAMSFILE
+                self.runDir + ARCSFOLDER, ARCPREFIX, arc ) + ARCPARAMSFILE
 
             # Load data. 
             arcParams = np.loadtxt( 
@@ -1314,21 +1299,19 @@ class multiArcEstimator( ): # =================================================
         names  = [ 'estStep', 'realStep', 'nGlobal', 'maxNumObs' ]
         widths = [ 9, 10, 9, 10 ]
 
-        memSummary, obsNumPerArc = get_memory_summary( logPath= runLog )
+        memSummary = get_memory_summary( logPath= runLog )
 
         with open( summPath, "w" ) as file:
-
+            
             file.write( f"# Estimate parameters.\n" )
             file.write( "#" + names[ 0 ].rjust( widths[ 0 ] - 1 )
                 + "".join( name.rjust( width ) for name, width in zip(
                      names[ 1: ], widths[ 1: ] ) )
                 + "\n" )
             file.write( 
-                f"{stepRef:9.1f}{stepReal:10.1f}{globalParamNum:9d}{
-                    np.max( obsNumPerArc ):10d}\n" )
+                f"{stepRef:9.1f}{stepReal:10.1f}{globalParamNum:9d}\n" )
 
         # Summarize memory log. 
-        
         save_memory_summary( summary= memSummary,
             summaryPath= summPath, logPath= runLog )
         
@@ -1509,9 +1492,6 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
         iteration: int
         ): 
 
-        # Make acceleration noise. 
-        self.make_acceleration_noise()
-
         # Make arc-wise reference environment. 
         self.envRef = self.make_environment( 
             envProperties= self.envRefProperties,
@@ -1520,11 +1500,19 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
             iteration= iteration
         )
 
-        # If noise accelration sigma is > 0 applies acceleration noise. 
+        # If noise acceleration sigma is > 0 creates noise custom acceleration
+        # settings. 
         if self.estimationProperties[ 'accel_sigma' ] > 0:
-            accNoise = True
-            self.make_acceleration_noise()
-        else: accNoise = False
+            self.envRef.make_accel_noise(
+                baseSeed= self.estimationProperties[ 'noise_seed' ],
+                realStart= self.estimationProperties[ 'start_epoch' ],
+                realEnd= self.estimationProperties[ 'start_epoch' ] + \
+                            date_to_seconds( 
+                                date= self.estimationProperties[ 'total_len' ] 
+                            ),
+                realStep= self.envRealProperties[ 'step' ],
+                sigma= self.estimationProperties[ 'accel_sigma' ]
+            )
 
         # Make reference environment propagation settings. 
         # NOTE: This is already done in make_environment. 
@@ -1536,9 +1524,6 @@ class singleArcEstimator ( multiArcEstimator ): # =============================
             ),
             importInitialStates= True,
             initialStatesArray= initialState,
-
-            accNoise= accNoise,
-            rng= self.noiseRng
         )
 
     def simulate_arc_propagation( 

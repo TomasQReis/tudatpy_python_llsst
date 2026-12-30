@@ -48,7 +48,8 @@ COMPARISONPLOT      = 'comparison.png'
 
 ### Standard directories. 
 MULTIARCRUN         = 'multiarc_'
-ARCPREFIX           = 'arc-props/arc_'
+ARCSFOLDER          = 'arc-props/'
+ARCPREFIX           = 'arc_'
 ITERATIONHISTORY    = 'iters_log/'
 SETPREFIX           = "set_"
 SETINFO             = 'outcomes.txt'

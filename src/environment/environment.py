@@ -233,7 +233,8 @@ def return_sh_coefficients(
     
     return cosineCoefficients, sineCoefficients, referenceRadius, gravitationalParameter
 
-def make_dependent_variables( 
+# NOTE: 
+""" def make_dependent_variables( 
     mainSpacecraftName: str,
     centralBodyName: str,
     extraVariables: list[ 
@@ -267,7 +268,7 @@ def make_dependent_variables(
 
     if extraVariables: dependentVariables += extraVariables
 
-    return dependentVariables
+    return dependentVariables """
 
 
 class noiseRng():
@@ -407,6 +408,8 @@ class environmentClass ():
         self.systemOfBodies: SystemOfBodies
         self.accelerationSettings: dict
         self.arcInitialEpochs = []
+        # Empty noise settings.
+        self.noiseSettings = {}
 
         # Checks multi-arc propagation.
         if arcLength != 0.0:
@@ -549,21 +552,11 @@ class environmentClass ():
 
             importInitialStates: bool= False,
             initialStatesArray: NDArray= np.array( [] ),
-
-            accNoise: bool = False,
-            rng: noiseRng | None = None
         ):
 
         # Selects propagation level. 
         self.select_propagation_level( )
 
-        # Empty noise settings.
-        noiseSettings = {}
-
-        # Adds noise if desired. 
-        if rng is not None and accNoise: 
-            noiseSettings = self.make_accel_noise( rng= rng )
-    
         # Bodies to propagate. 
         bodiesToPropagate = [spacecraft.name for spacecraft in self.spacecrafts]
     
@@ -573,7 +566,7 @@ class environmentClass ():
         # Spacecraft acceleration settings. 
         spacecraftAccelerationSettings = {
             spacecraft.name : {
-                **self.accelerationSettings, **noiseSettings.get( 
+                **self.accelerationSettings, **self.noiseSettings.get( 
                     spacecraft.name, {} ) 
                 }
             for spacecraft in self.spacecrafts }
@@ -873,18 +866,31 @@ class environmentClass ():
 
         return finalStates 
 
-    def make_accel_noise( self, rng: noiseRng ):
+    def make_accel_noise( 
+        self, 
+        baseSeed: int,
+        sigma: float,
+        realStart: float,
+        realEnd: float,
+        realStep: float,
+        ):
 
-        noiseSettings = {}
 
         # Adds custom acceleration noise to each spacecraft's acceleration. 
-        for sc in self.spacecrafts:
-            noiseSettings[ sc.name ] = {
+        for i, sc in enumerate( self.spacecrafts ):
+            # Creates separate rng for each spacecraft based on baseSeed. 
+            rng = noiseRng( seed= baseSeed + i )
+            rng.make_normal(
+                startEpoch= realStart,
+                endEpoch= realEnd,
+                timeStep= realStep,
+                sigma= sigma
+            )
+
+            self.noiseSettings[ sc.name ] = {
                 sc.name: [propagation_setup.acceleration.custom_acceleration(
                                     rng.get_noise ) ]
             } 
-
-        return noiseSettings
 
     # Getter for specific arc propagation settings. 
     def single_arc_propagation_settings( self, arcNum:int ):
@@ -908,13 +914,15 @@ class environmentClass ():
     def save_per_arc_propagation( self, runDir: str ):
 
         if self.arcNumber == 1:
-            arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= 0 )
+            arcDir = make_folder( 
+                path= runDir + ARCSFOLDER, prefix= ARCPREFIX, number= 0 )
 
             self.save_global_propagation( saveDir= arcDir )
         else: 
             for arcNum in range( self.arcNumber ):
             
-                arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arcNum )
+                arcDir = make_folder( 
+                    path= runDir + ARCSFOLDER, prefix= ARCPREFIX, number= arcNum )
 
                 self.save_single_arc_propagation( arcDir= arcDir, arcNum= arcNum )
             

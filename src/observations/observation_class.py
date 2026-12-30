@@ -389,13 +389,15 @@ class observationsClass ():
         ):
 
         if self.environment.arcNumber == 1:
-            arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= 0 )
+            arcDir = make_folder( 
+                path= runDir + ARCSFOLDER, prefix= ARCPREFIX, number= 0 )
 
             self.save_global_observations( arcDir )
         else: 
             for arcNum in range( self.environment.arcNumber ):
             
-                arcDir = make_folder( path= runDir, prefix= ARCPREFIX, number= arcNum )
+                arcDir = make_folder( 
+                    path= runDir + ARCSFOLDER, prefix= ARCPREFIX, number= arcNum )
 
                 self.save_single_arc_observations( 
                     arcDir= arcDir, 
